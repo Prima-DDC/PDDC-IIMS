@@ -201,14 +201,15 @@ export async function verifyEvidence(
     const audience =
       result === "mismatch" ? await integrityAudience(actor, caseRecordId) : [];
 
-    const notes = [
+    const notes =
+      [
         matched
           ? null
           : "The stored file does not match the hash declared when it was uploaded.",
-      signature.reason,
-    ]
-      .filter(Boolean)
-      .join(" ") || null;
+        signature.reason,
+      ]
+        .filter(Boolean)
+        .join(" ") || null;
 
     /*
      * The verification and the alert, written together.
