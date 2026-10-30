@@ -3,8 +3,15 @@
 import { createHash } from "node:crypto";
 import { refreshPath } from "@/lib/revalidate";
 import { EMPTY_FORM_STATE, invalidForm, type FormState } from "@/lib/forms";
-import { requireActorOrThrow, requirePermission } from "@/lib/auth/session";
+import {
+  asActor,
+  requireActorOrThrow,
+  requirePermission,
+} from "@/lib/auth/session";
+import { permissionHolders } from "@/lib/reference";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { casework } from "@/modules/casework";
+import { notifyIntegrityFailure } from "@/features/notifications/producers";
 import {
   SIGNATURE_BYTES,
   checkSignature,
@@ -74,6 +81,29 @@ async function digestAndHeader(
   return { sha256: hash.digest("hex"), head: head.subarray(0, filled) };
 }
 
+/**
+ * Who has to be told that an exhibit failed its check (PRD 12.1).
+ *
+ * Whoever can act on a broken exhibit holds `evidence:edit`, and they may not
+ * be on the case. Everybody on the case has to know because their findings
+ * may rest on it. Read before the write so the transaction carries only the
+ * verification and the notifications about it.
+ */
+async function integrityAudience(
+  actor: Awaited<ReturnType<typeof requireActorOrThrow>>,
+  caseRecordId: string,
+): Promise<string[]> {
+  const [custodians, assignments] = await Promise.all([
+    permissionHolders(actor, "evidence", "edit"),
+    casework(actor).cases.assignments(caseRecordId),
+  ]);
+
+  return [
+    ...custodians,
+    ...assignments.filter((a) => a.unassignedAt === null).map((a) => a.userId),
+  ];
+}
+
 export async function verifyEvidence(
   _prev: FormState,
   formData: FormData,
@@ -108,13 +138,29 @@ export async function verifyEvidence(
       // Recorded rather than swallowed: an object that cannot be read is a
       // finding about the evidence, and the next scheduled check will say so
       // again.
-      await api.items.recordVerification({
-        id: evidenceRecordId,
-        computedSha256: null,
-        result: "unreadable",
-        notes:
-          download.error?.message ??
-          "The stored object could not be read from the bucket.",
+      const detail =
+        download.error?.message ??
+        "The stored object could not be read from the bucket.";
+
+      const audience = await integrityAudience(actor, caseRecordId);
+
+      await asActor(actor, async (tx) => {
+        await evidence(actor, tx).items.recordVerification({
+          id: evidenceRecordId,
+          computedSha256: null,
+          result: "unreadable",
+          notes: detail,
+        });
+
+        await notifyIntegrityFailure(actor, tx, {
+          evidenceRecordId,
+          evidenceReference: item.evidenceId,
+          caseId: item.caseId,
+          caseReference: item.caseReference,
+          verdict: "unreadable",
+          detail,
+          audience,
+        });
       });
 
       refreshPath(`/evidence/${evidenceRecordId}`);
@@ -152,18 +198,48 @@ export async function verifyEvidence(
 
     const result = !matched || !signature.ok ? "mismatch" : "match";
 
-    const verified = await api.items.recordVerification({
-      id: evidenceRecordId,
-      computedSha256: computed,
-      result,
-      notes: [
+    const audience =
+      result === "mismatch" ? await integrityAudience(actor, caseRecordId) : [];
+
+    const notes = [
         matched
           ? null
           : "The stored file does not match the hash declared when it was uploaded.",
-        signature.reason,
-      ]
-        .filter(Boolean)
-        .join(" ") || null,
+      signature.reason,
+    ]
+      .filter(Boolean)
+      .join(" ") || null;
+
+    /*
+     * The verification and the alert, written together.
+     *
+     * PRD 12.2's transactional outbox applies here as much as anywhere: a
+     * verification that failed to record must not have announced itself, and
+     * one that recorded must always announce. An integrity failure is also
+     * one of the three mandatory categories, so nobody in the audience can
+     * have switched it off.
+     */
+    const verified = await asActor(actor, async (tx) => {
+      const written = await evidence(actor, tx).items.recordVerification({
+        id: evidenceRecordId,
+        computedSha256: computed,
+        result,
+        notes,
+      });
+
+      if (result === "mismatch") {
+        await notifyIntegrityFailure(actor, tx, {
+          evidenceRecordId,
+          evidenceReference: written.evidenceId,
+          caseId: item.caseId,
+          caseReference: item.caseReference,
+          verdict: "mismatch",
+          detail: notes ?? "The stored file failed its integrity check.",
+          audience,
+        });
+      }
+
+      return written;
     });
 
     refreshPath(`/evidence/${evidenceRecordId}`);

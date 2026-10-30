@@ -268,3 +268,58 @@ export async function notifyConflictDetected(
     })),
   );
 }
+
+/* -------------------------------------------------------------- integrity */
+
+/**
+ * An exhibit no longer matches what was recorded when it was collected.
+ *
+ * One of PRD 12.2's three mandatory categories, and it belongs in that class
+ * for the same reason a missed check-in does: it is something somebody has to
+ * know whether they want to or not. An exhibit that fails its integrity check
+ * cannot be cited in a report, so a finding resting on it is in question and
+ * every report that cites it is too.
+ *
+ * The audience is wide on purpose. Whoever can act on a broken exhibit holds
+ * `evidence:edit`, and they may not be on the case; the case team has to know
+ * because their findings may rest on it. Being mandatory, none of them can
+ * switch it off.
+ */
+export async function notifyIntegrityFailure(
+  actor: Actor,
+  tx: Tx,
+  input: {
+    evidenceRecordId: string;
+    evidenceReference: string;
+    caseId: string;
+    caseReference: string;
+    /** `mismatch` or `unreadable`, which read very differently to a person. */
+    verdict: "mismatch" | "unreadable";
+    detail: string;
+    audience: string[];
+  },
+): Promise<void> {
+  const link = `/evidence/${input.evidenceRecordId}`;
+
+  const title =
+    input.verdict === "mismatch"
+      ? `${input.evidenceReference} no longer matches its recorded hash`
+      : `${input.evidenceReference} could not be read from storage`;
+
+  await publish(
+    actor,
+    tx,
+    input.audience.map((recipientId) => ({
+      recipientId,
+      category: "integrity_failure" as const,
+      title,
+      detail:
+        input.verdict === "mismatch"
+          ? `${input.detail} It cannot be cited in a report until this is resolved, and any finding already resting on it is in question.`
+          : `${input.detail} The item stays unverified, and the next scheduled check will say so again.`,
+      caseId: input.caseId,
+      link,
+      email: { caseReference: input.caseReference, link },
+    })),
+  );
+}
