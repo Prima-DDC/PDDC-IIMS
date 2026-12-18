@@ -2844,6 +2844,70 @@ Verified: tsc, ESLint (0 warnings), 439 unit tests, a clean production build.
 
 ---
 
+## M11: two things the live database had drifted into
+
+Running the whole integration suite against the live project, rather than one
+file at a time, produced eight failures in two files. Neither was a code
+defect. Both were conditions in the shared database that the suite is designed
+to catch, and both are now cleared.
+
+### The Manager role had become a second Administrator
+
+On 23 November 2026, through the Permission Builder, the Manager role was
+granted 196 of the catalogue's 205 permission rows, including `*:*` with a
+STRICTLY_RESTRICTED ceiling. That wildcard is the Administrator's single
+grant and the entire mechanism of administration; holding it meant a Manager
+held `settings:configure`, `users:delete` and every permission added later, by
+construction. Three people hold the role. Their personal clearances capped
+what it could actually reach, because `iam.has_permission` caps on clearance
+as well as on the ceiling, so it was narrower in practice than it reads. It
+was still administrator-equivalent within their clearance.
+
+Migration 0069 removes four grants from that role: the wildcard, and delete on
+cases, clients and engagements, which no other role in the catalogue held. It
+asserts afterwards that no role but the Administrator holds a wildcard or a
+delete, that nothing an ordinary role holds reaches STRICTLY_RESTRICTED, that
+the Administrator still has its wildcard (the delete was written broadly
+enough to have taken it), and that the Manager kept the seven ordinary
+permissions most at risk of being removed by accident. Nothing leaves the
+catalogue, so any of the four can be granted back deliberately.
+
+The remaining 192 grants were left alone. Broad but enumerable is a decision
+PDDC can read and take; a wildcard is the absence of a boundary and makes the
+matrix unreadable, because no screen can then say what a Manager may do. The
+192 are worth their attention though: several permissions appear against the
+role once per classification ceiling, which is what copying every other role's
+grants into one role looks like.
+
+### Fixture residue, now that the bridge publishes it
+
+`npm run clean:e2e -- --confirm` marked 62 records deleted: 32 clients and 25
+cases named "E2E %", five subjects from the journeys, and eight role-catalogue
+entries held by nobody. `npm run seed:demo -- clean` withdrew the four PRD
+20.1 acceptance fixtures, which were what made five conflict-screening tests
+find three matches where they expect one.
+
+This mattered more than it used to. Since 0063 the case register on
+primaddc.com mirrors every live case, so 25 cases titled "E2E Delta Logistics
+..." were on the register the CEO dashboard reports on. Clearing them took the
+register from 26 rows to 1. The header comment in `clean-e2e-residue.ts` used
+to say the script never touches `public`; that is still literally true and was
+misleading, so it now explains that marking a case deleted takes its mirror
+and its mirrored tasks off the register through the bridge, and that this is
+the reason to run it.
+
+All eight tests pass afterwards: `permission-matrix` 6, `conflict-screening`
+31.
+
+### What this leaves
+
+The IIMS now holds one live case, titled "Test", and no live clients. That is
+the correct starting state for real data, and it means an acceptance
+walkthrough needs `DEMO_ALLOW_SEED=1 npm run seed:demo` run again first,
+because step 3's conflict check has nothing to find without those fixtures.
+
+---
+
 ## Performance, measured
 
 The application is latency-bound on a database in another region, and the

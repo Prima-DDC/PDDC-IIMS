@@ -33,7 +33,15 @@
  *   - the end-to-end fixture USERS, which the suite depends on
  *   - anything whose name does not match a journey's own prefix
  *   - the audit trail, which is append-only and not ours to tidy
- *   - primaddc.com's `public` schema, which this script never names
+ *
+ * ONE EFFECT REACHES FURTHER THAN THIS FILE, since migration 0063. Marking a
+ * case deleted fires the bridge trigger, which takes its mirror off the
+ * primaddc.com case register, and the register row's foreign key takes the
+ * mirrored tasks with it. That is the right outcome, and it is the reason to
+ * run this at all: the register is what the CEO dashboard reports on, so a
+ * test case left here becomes a test case on PDDC's own dashboard. This script
+ * still names nothing in `public`; the bridge does the removing, as the owner
+ * of the schema that is allowed to.
  */
 
 import pg from "pg";
