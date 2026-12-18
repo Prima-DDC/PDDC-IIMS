@@ -159,6 +159,12 @@ export interface Case {
   objectiveOverrideBy: string | null;
   objectiveOverrideAt: string | null;
 
+  /**
+   * The primaddc.com register entry this case was adopted from, if it began
+   * life as a case somebody opened on the website. Null for cases opened here.
+   */
+  websiteCaseId: string | null;
+
   createdAt: string;
   createdBy: string | null;
   createdByName: string | null;

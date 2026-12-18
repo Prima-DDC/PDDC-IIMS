@@ -198,6 +198,50 @@ export async function getCaseDetail(caseRecordId: string) {
  * else. Offering a draft engagement would mean showing a choice that always
  * fails.
  */
+/**
+ * Cases opened on the primaddc.com register that are not investigations yet.
+ *
+ * The website lets the CEO, a manager or operations open a case against a
+ * client name typed into a box. Those are real work and are invisible here
+ * until somebody adopts them, which is what this screen is for.
+ */
+export async function getWebsiteRegister(params: {
+  search?: string;
+  includeAdopted?: boolean;
+  page?: number;
+  perPage?: number;
+}) {
+  const actor = await requireActor();
+  const perPage = Math.min(params.perPage ?? 25, 100);
+  const page = Math.max(params.page ?? 1, 1);
+
+  const result = await casework(actor).cases.websiteRegister({
+    onlyUnadopted: !params.includeAdopted,
+    search: params.search,
+    limit: perPage,
+    offset: (page - 1) * perPage,
+  });
+
+  return {
+    rows: result.rows,
+    total: result.total,
+    page,
+    perPage,
+    pageCount: Math.max(Math.ceil(result.total / perPage), 1),
+  };
+}
+
+/** One register entry, for the screen that adopts it. */
+export async function getWebsiteCase(websiteCaseId: string) {
+  const actor = await requireActor();
+  const result = await casework(actor).cases.websiteRegister({
+    onlyUnadopted: false,
+    websiteCaseId,
+    limit: 1,
+  });
+  return result.rows[0] ?? null;
+}
+
 export async function getCaseFormData() {
   const actor = await requireActor();
 

@@ -147,6 +147,15 @@ export interface CreateCaseInput {
   openedAt?: string | null;
   targetCompletionAt?: string | null;
   classification: ClassificationLevel;
+  /**
+   * The primaddc.com register entry this case is being adopted from.
+   *
+   * Present only for an adoption. Passing it here rather than linking
+   * afterwards keeps the whole thing in one transaction, so a case can never
+   * be left created but unlinked: either the investigation exists and the
+   * register entry is handed over, or neither happened.
+   */
+  websiteCaseId?: string | null;
   /** Omitted for the default lifecycle, which is the usual case. */
   definitionId?: string;
 }
@@ -169,6 +178,49 @@ export interface CaseworkTabCounts {
   overdueTasks: number;
   activities: number;
   planAwaitingReview: boolean;
+}
+
+/* ------------------------------------------- the primaddc.com register */
+
+/**
+ * A case opened on the primaddc.com register rather than here.
+ *
+ * The website lets operations, a manager or the CEO open a case against a
+ * client NAME typed into a box. An investigation needs a CRM client and an
+ * approved engagement, so one of these cannot simply become a case: somebody
+ * has to say which client and which engagement it belongs under. Until then it
+ * is an inbox, and this is a row of it.
+ */
+export interface WebsiteRegisterCase {
+  /** public.cases.id. Not a casework id: this is not an investigation yet. */
+  websiteCaseId: string;
+  /** The website's own reference, PRIMA-CS-YYYY-NNNN. */
+  caseNumber: string;
+  title: string;
+  clientName: string;
+  caseType: string;
+  status: string;
+  priority: string;
+  summary: string | null;
+  openedOn: string;
+  dueOn: string | null;
+  completedOn: string | null;
+  /** The shared identity the website assigned it to, if anybody. */
+  assignedToId: string | null;
+  assigneeName: string | null;
+  assigneeEmail: string | null;
+  /** The investigation it became, once adopted. */
+  adoptedCaseId: string | null;
+}
+
+export interface WebsiteRegisterFilter {
+  /** Hide the ones already adopted. Default true. */
+  onlyUnadopted?: boolean;
+  search?: string;
+  /** One entry by public.cases.id, for the screen that adopts it. */
+  websiteCaseId?: string;
+  limit?: number;
+  offset?: number;
 }
 
 export interface CaseRepository {
@@ -200,6 +252,17 @@ export interface CaseRepository {
 
   softDelete(id: string, reason: string): Promise<void>;
   restore(id: string, reason: string): Promise<void>;
+
+  /* ------------------------------------------- the primaddc.com register */
+
+  /**
+   * Cases opened on the website that are not investigations yet.
+   *
+   * Read through a SECURITY DEFINER function, because these rows live in the
+   * website's schema, whose row-level security answers to its own auth.uid(),
+   * which is null on this connection. The function checks cases:view itself.
+   */
+  websiteRegister(filter?: WebsiteRegisterFilter): Promise<Page<WebsiteRegisterCase>>;
 
   /* ---------------------------------------------------------- assignment */
 

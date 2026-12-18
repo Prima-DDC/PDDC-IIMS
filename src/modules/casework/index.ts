@@ -67,6 +67,8 @@ export type {
   ListCasesFilter,
   Page,
   UpdateCaseInput,
+  WebsiteRegisterCase,
+  WebsiteRegisterFilter,
   WorkflowRepository,
 } from "./application/ports";
 

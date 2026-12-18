@@ -29,6 +29,7 @@ import {
   notifyCaseStageChange,
 } from "@/features/notifications/producers";
 import {
+  adoptWebsiteCaseSchema,
   approveRiskSchema,
   assignSchema,
   createCaseSchema,
@@ -142,6 +143,62 @@ async function openCase(
     return {
       ...EMPTY_FORM_STATE,
       success: `${opened.caseId} opened. Record its objective, scope and risk assessment next.`,
+    };
+  });
+}
+
+/**
+ * Adopts a case from the primaddc.com register as an investigation.
+ *
+ * MINTS a case number, so it carries an idempotency key for the same reason
+ * `createCase` does: a double submission must not open two investigations
+ * against one register entry.
+ *
+ * The register entry is handed over inside the same transaction that creates
+ * the case (see CreateCaseInput.websiteCaseId), so a clash with somebody else
+ * adopting the same entry undoes the case rather than leaving an orphan.
+ */
+export async function adoptWebsiteCase(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "cases.adopt", formData, () => adopt(actor, formData));
+}
+
+async function adopt(actor: Actor, formData: FormData): Promise<FormState> {
+  return run(async () => {
+    await requirePermission(actor, "cases", "create");
+
+    const parsed = adoptWebsiteCaseSchema.safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return invalidForm(parsed.error);
+    await requirePermission(actor, "cases", "create", parsed.data.classification);
+
+    assertCaseDates(parsed.data.openedAt, parsed.data.targetCompletionAt);
+
+    // The same engagement gate as any other case (PRD 4.1): a case cannot be
+    // opened under an engagement PDDC has not committed to, however it arrived.
+    const engagement = await crm(actor).engagements.findById(parsed.data.engagementId);
+    if (!engagement) {
+      return { ...EMPTY_FORM_STATE, error: "That engagement no longer exists." };
+    }
+    assertEngagementCanCarryCases(engagement);
+    if (engagement.clientId !== parsed.data.clientId) {
+      return {
+        ...EMPTY_FORM_STATE,
+        error: "That engagement belongs to a different client.",
+      };
+    }
+
+    const opened = await casework(actor).cases.create(parsed.data);
+
+    revalidateCase();
+    refreshPath("/cases/website");
+    return {
+      ...EMPTY_FORM_STATE,
+      success:
+        `${opened.caseId} opened from the website register. The register now ` +
+        `mirrors it, so update it here from now on.`,
     };
   });
 }

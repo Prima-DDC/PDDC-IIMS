@@ -31,6 +31,16 @@ const ENTRIES: NavEntry[] = [
     primary: true,
   },
   {
+    // Cases opened on primaddc.com that are not investigations here yet. Gated
+    // on cases:view rather than cases:create, because knowing what is waiting
+    // is useful to anybody who can see cases; only the Adopt button needs the
+    // stronger permission.
+    href: "/cases/website",
+    label: "From the website",
+    icon: "website",
+    requires: { resource: "cases", action: "view" },
+  },
+  {
     href: "/tasks",
     label: "Tasks",
     icon: "tasks",

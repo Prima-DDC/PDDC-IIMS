@@ -159,6 +159,20 @@ export default async function CasePage({
               ),
             },
             { label: "Type", value: record.caseTypeName },
+            // Only shown when it answers something: "who opened this, I don't
+            // remember it" is a real question about an adopted case.
+            ...(record.websiteCaseId
+              ? [
+                  {
+                    label: "Origin",
+                    value: (
+                      <Muted>
+                        Adopted from the primaddc.com register, which now mirrors it
+                      </Muted>
+                    ),
+                  },
+                ]
+              : []),
             {
               label: "Jurisdiction",
               value:

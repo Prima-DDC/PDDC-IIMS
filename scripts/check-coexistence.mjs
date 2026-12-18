@@ -144,6 +144,91 @@ async function main() {
       }
     }
 
+    // 2b. The doors into `public`.
+    //
+    //     iims_app holds no privilege on any website table except SELECT on
+    //     profiles, so everything the IIMS reads or writes across the boundary
+    //     goes through a SECURITY DEFINER function that runs as the owner.
+    //     Those functions are the entire door, which makes them the thing a
+    //     security review has to enumerate. Asserting the set means a new one
+    //     cannot be added without this check failing and somebody deciding
+    //     that it should be here.
+    const { rows: crossers } = await client.query(
+      `
+      select n.nspname || '.' || p.proname as fn,
+             p.prosecdef as security_definer,
+             p.prosrc ~* '(insert into|update|delete from)\\s+public\\.' as writes
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = any($1::text[])
+        and p.prosrc ~ '(^|[^a-zA-Z0-9_.])public\\.'
+      order by 1
+    `,
+      [IIMS_SCHEMAS],
+    );
+
+    // Reads of the shared identity and staff directory (migrations 0010, 0014,
+    // 0052, 0057), and the case bridge (0063).
+    const ALLOWED_PUBLIC_READERS = [
+      "iam.directory_profiles",
+      "iam.profile_basics",
+      "iam.resolve_actor",
+      "iam.staff_directory",
+      "notify.scan_missed_check_ins",
+      "casework.website_register",
+      "casework.publish_case_to_website",
+      "casework.link_website_case",
+    ];
+
+    // The only two that may write, and the only table they may write to: the
+    // case register the website keeps for the CEO dashboard. Nothing in the
+    // IIMS may write anywhere else in `public`.
+    const ALLOWED_PUBLIC_WRITERS = [
+      "casework.publish_case_to_website",
+      "casework.link_website_case",
+    ];
+
+    for (const c of crossers) {
+      if (!ALLOWED_PUBLIC_READERS.includes(c.fn)) {
+        failures.push(
+          `${c.fn} reaches into the website's \`public\` schema and is not on the reviewed list of functions permitted to.`,
+        );
+        continue;
+      }
+      if (!c.security_definer) {
+        failures.push(
+          `${c.fn} reads \`public\` but is not SECURITY DEFINER, so it depends on iims_app holding a grant it must not hold.`,
+        );
+      }
+      if (c.writes && !ALLOWED_PUBLIC_WRITERS.includes(c.fn)) {
+        failures.push(
+          `${c.fn} WRITES to the website's \`public\` schema; only the case bridge may do that.`,
+        );
+      }
+    }
+
+    for (const writer of ALLOWED_PUBLIC_WRITERS) {
+      const { rows: tables } = await client.query(
+        `
+        select distinct (regexp_matches(p.prosrc, '(?:insert into|update|delete from)\\s+(public\\.[a-z_]+)', 'gi'))[1] as t
+        from pg_proc p
+        join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname || '.' || p.proname = $1
+      `,
+        [writer],
+      );
+      for (const { t } of tables) {
+        if (t !== "public.cases") {
+          failures.push(`${writer} writes to ${t}; the bridge may only write public.cases.`);
+        }
+      }
+    }
+
+    notes.push(
+      `${crossers.length} reviewed function(s) reach into public; ` +
+        `${crossers.filter((c) => c.writes).length} of them write, to public.cases only.`,
+    );
+
     // 3. The audit schema is INSERT-only for the application role (PRD §13).
     const auditGrants = grants.filter((g) => g.table_schema === "audit");
     assert(auditGrants.length > 0, "iims_app has no privileges on the audit schema at all.");

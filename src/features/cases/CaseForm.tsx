@@ -10,7 +10,7 @@ import {
   type Case,
   type CaseType,
 } from "@/modules/casework/shared";
-import { createCase, setObjective, updateCase } from "./actions";
+import { adoptWebsiteCase, createCase, setObjective, updateCase } from "./actions";
 
 interface Reference {
   caseTypes: CaseType[];
@@ -31,6 +31,28 @@ function forDateTimeInput(iso: string | null | undefined): string {
 }
 
 /**
+ * A case being adopted from the primaddc.com register.
+ *
+ * Its fields prefill the form, because retyping what somebody already typed on
+ * the website is how the two records come to say different things.
+ */
+export interface AdoptionSource {
+  websiteCaseId: string;
+  /** The website's reference, shown so the person can see what they adopt. */
+  caseNumber: string;
+  title: string;
+  priority: string;
+  openedOn: string;
+  dueOn: string | null;
+}
+
+/** A plain yyyy-mm-dd, as a datetime-local input wants it, at midnight. */
+function dateAtMidnight(date: string | null | undefined): string {
+  if (!date) return "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00` : "";
+}
+
+/**
  * The case form, used both to open a case and to edit one.
  *
  * On creation it asks for the engagement rather than the client, and derives
@@ -44,6 +66,7 @@ export function CaseForm({
   engagements,
   defaultEngagementId,
   idempotencyKey,
+  adoptFrom,
 }: {
   record?: Case;
   reference: Reference;
@@ -58,8 +81,15 @@ export function CaseForm({
    * second row.
    */
   idempotencyKey?: string;
+  /**
+   * Set when this form is adopting a website case rather than opening a new
+   * one. It changes which action the form posts to and prefills the fields the
+   * register already knows.
+   */
+  adoptFrom?: AdoptionSource;
 }) {
   const editing = record !== undefined;
+  const adopting = adoptFrom !== undefined;
   const [engagementId, setEngagementId] = useState(
     defaultEngagementId ?? engagements?.[0]?.id ?? "",
   );
@@ -68,13 +98,18 @@ export function CaseForm({
 
   return (
     <ActionForm
-      action={editing ? updateCase : createCase}
+      action={editing ? updateCase : adopting ? adoptWebsiteCase : createCase}
       idempotencyKey={idempotencyKey}
       submitLabel={
         editing ? (
           <>
             <Save className="size-4" aria-hidden="true" />
             Save changes
+          </>
+        ) : adopting ? (
+          <>
+            <Briefcase className="size-4" aria-hidden="true" />
+            Adopt as an investigation
           </>
         ) : (
           <>
@@ -88,7 +123,11 @@ export function CaseForm({
           ? { caseRecordId: record.id, expectedVersion: record.version }
           : // The client comes from the engagement, which is the only pairing
             // that can be right.
-            { engagementId, clientId: chosen?.clientId ?? "" }
+            {
+              engagementId,
+              clientId: chosen?.clientId ?? "",
+              ...(adoptFrom ? { websiteCaseId: adoptFrom.websiteCaseId } : {}),
+            }
       }
     >
       {(state) => (
@@ -128,7 +167,11 @@ export function CaseForm({
               hint="What this case is, in a line. It appears on every screen that mentions the case."
               error={state.fieldErrors?.title}
             >
-              <Input id="title" name="title" defaultValue={record?.title ?? ""} />
+              <Input
+                id="title"
+                name="title"
+                defaultValue={record?.title ?? adoptFrom?.title ?? ""}
+              />
             </Field>
           </div>
 
@@ -160,7 +203,7 @@ export function CaseForm({
             <Select
               id="priority"
               name="priority"
-              defaultValue={record?.priority ?? "medium"}
+              defaultValue={record?.priority ?? adoptFrom?.priority ?? "medium"}
             >
               {CASE_PRIORITIES.map((priority) => (
                 <option key={priority} value={priority}>
@@ -252,7 +295,9 @@ export function CaseForm({
               id="openedAt"
               name="openedAt"
               type="datetime-local"
-              defaultValue={forDateTimeInput(record?.openedAt)}
+              defaultValue={
+                record ? forDateTimeInput(record.openedAt) : dateAtMidnight(adoptFrom?.openedOn)
+              }
             />
           </Field>
 
@@ -265,9 +310,24 @@ export function CaseForm({
               id="targetCompletionAt"
               name="targetCompletionAt"
               type="datetime-local"
-              defaultValue={forDateTimeInput(record?.targetCompletionAt)}
+              defaultValue={
+                record
+                  ? forDateTimeInput(record.targetCompletionAt)
+                  : dateAtMidnight(adoptFrom?.dueOn)
+              }
             />
           </Field>
+
+          {adopting && (
+            <div className="sm:col-span-2">
+              <Alert tone="info" title={`Adopting ${adoptFrom.caseNumber}`}>
+                The website register entry becomes a mirror of this
+                investigation. It keeps its {adoptFrom.caseNumber} number, gains
+                the PDDC reference beside it, and from then on it is read-only
+                on the website: stage, assignment and closure all happen here.
+              </Alert>
+            </div>
+          )}
 
           {!editing && (
             <div className="sm:col-span-2">

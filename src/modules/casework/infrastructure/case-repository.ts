@@ -17,6 +17,8 @@ import type {
   ListCasesFilter,
   Page,
   UpdateCaseInput,
+  WebsiteRegisterCase,
+  WebsiteRegisterFilter,
 } from "../application/ports";
 
 /**
@@ -111,6 +113,7 @@ const DIRECTORY = (sql: postgres.TransactionSql) => sql`
 interface CaseRow {
   id: string;
   case_id: string;
+  website_case_id: string | null;
   title: string;
   client_id: string;
   client_name: string;
@@ -206,6 +209,7 @@ function toCase(row: CaseRow): Case {
     objectiveOverrideReason: row.objective_override_reason,
     objectiveOverrideBy: row.objective_override_by,
     objectiveOverrideAt: row.objective_override_at,
+    websiteCaseId: row.website_case_id,
     createdAt: row.created_at,
     createdBy: row.created_by,
     createdByName: row.created_by_name,
@@ -427,6 +431,28 @@ export function createCaseRepository(
         `;
 
         const id = inserted[0].id;
+
+        // Adoption. The insert above has already fired the bridge trigger,
+        // which published a register row for the new case; link_website_case
+        // merges that into the entry the website already had, so the PRIMA-CS
+        // number people have quoted survives. Same transaction as the insert,
+        // so a refusal here undoes the case too.
+        if (input.websiteCaseId) {
+          try {
+            await sql`
+              select casework.link_website_case(${id}::uuid, ${input.websiteCaseId}::uuid)
+            `;
+          } catch (error) {
+            const code = (error as { code?: string }).code;
+            const message =
+              (error as { message?: string }).message ??
+              "That case could not be adopted from the website register.";
+            if (code === "23505") throw new CaseworkError("conflict", message);
+            if (code === "02000") throw new CaseworkError("not_found", message);
+            throw error;
+          }
+        }
+
         const created = await reload(sql, id);
 
         await sql`
@@ -440,6 +466,10 @@ export function createCaseRepository(
               caseType: input.caseType,
               priority: input.priority,
               classification: input.classification,
+              // Recorded so the trail says where a case came from, which is
+              // the question somebody asks about a case nobody remembers
+              // opening here.
+              adoptedFromWebsiteCase: input.websiteCaseId ?? null,
             })},
             null, ${input.classification}
           )
@@ -1301,6 +1331,66 @@ export function createCaseRepository(
           overdueTasks: Number(row.overdue_tasks),
           activities: Number(row.activities),
           planAwaitingReview: row.plan_awaiting_review,
+        };
+      });
+    },
+
+    async websiteRegister(
+      filter: WebsiteRegisterFilter = {},
+    ): Promise<Page<WebsiteRegisterCase>> {
+      const limit = Math.min(filter.limit ?? 25, 200);
+      const offset = Math.max(filter.offset ?? 0, 0);
+      const search = filter.search?.trim() || null;
+
+      return tx(async (sql) => {
+        const rows = await sql<
+          {
+            website_case_id: string;
+            case_number: string;
+            title: string;
+            client_name: string;
+            case_type: string;
+            status: string;
+            priority: string;
+            summary: string | null;
+            opened_on: string;
+            due_on: string | null;
+            completed_on: string | null;
+            assigned_to: string | null;
+            assignee_name: string | null;
+            assignee_email: string | null;
+            adopted_case_id: string | null;
+            total_count: string;
+          }[]
+        >`
+          select * from casework.website_register(
+            ${filter.onlyUnadopted ?? true},
+            ${search},
+            ${limit},
+            ${offset},
+            ${filter.websiteCaseId ?? null}::uuid
+          )
+        `;
+
+        return {
+          rows: rows.map((row) => ({
+            websiteCaseId: row.website_case_id,
+            caseNumber: row.case_number,
+            title: row.title,
+            clientName: row.client_name,
+            caseType: row.case_type,
+            status: row.status,
+            priority: row.priority,
+            summary: row.summary,
+            openedOn: row.opened_on,
+            dueOn: row.due_on,
+            completedOn: row.completed_on,
+            assignedToId: row.assigned_to,
+            assigneeName: row.assignee_name,
+            assigneeEmail: row.assignee_email,
+            adoptedCaseId: row.adopted_case_id,
+          })),
+          total: Number(rows[0]?.total_count ?? 0),
         };
       });
     },

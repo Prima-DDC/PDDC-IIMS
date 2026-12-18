@@ -57,6 +57,22 @@ export const createCaseSchema = z.object({
   ...caseFields,
 });
 
+/**
+ * Adopting a case from the primaddc.com register.
+ *
+ * The register entry supplies the title, the dates and the priority, which the
+ * form prefills. What it cannot supply is the CRM client and the approved
+ * engagement, and that is precisely why adoption is a decision somebody makes
+ * rather than a sync that happens: a case typed against "Acme Ltd" has to be
+ * matched to the Acme the firm actually has an instruction from.
+ */
+export const adoptWebsiteCaseSchema = z.object({
+  websiteCaseId: uuidField,
+  clientId: uuidField,
+  engagementId: uuidField,
+  ...caseFields,
+});
+
 export const updateCaseSchema = z.object({
   caseRecordId: uuidField,
   expectedVersion,
