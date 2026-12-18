@@ -19,6 +19,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { CrudHints } from "@/components/CrudHints";
 import { can, requireActor } from "@/lib/auth/session";
 import { listCases } from "@/features/cases/queries";
 import { CaseFilters } from "@/features/cases/CaseFilters";
@@ -71,6 +72,18 @@ export default async function CasesPage({
             </ButtonLink>
           ) : undefined
         }
+      />
+
+      <CrudHints
+        id="cases"
+        what="The investigations themselves. You see the cases you are assigned to; a supervisor sees them all."
+        create="Open a case puts it at the first lifecycle stage, under an engagement PDDC has already approved."
+        edit="Open the case and use its own screens. The stage rail moves it on; the details panel changes its title, type and dates."
+        remove="A case that has passed assignment cannot be removed at all. Take it to closure instead, which keeps the work readable."
+        notes={[
+          "A case needs an objective and a scope before it can leave the first stage, and a risk assessment before anybody is assigned to it.",
+          "A stage marked for approval holds the case until somebody with approval rights moves it on.",
+        ]}
       />
 
       <Suspense key={JSON.stringify(params)} fallback={<TableSkeleton rows={8} />}>

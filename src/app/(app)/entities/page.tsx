@@ -10,6 +10,7 @@ import {
   StatTile,
   TableSkeleton,
 } from "@/components/ui";
+import { CrudHints } from "@/components/CrudHints";
 import { can, requireActor } from "@/lib/auth/session";
 import { listEntities } from "@/features/intel/queries";
 import { EntityFilters } from "@/features/intel/IntelFilters";
@@ -50,6 +51,17 @@ export default async function EntitiesPage({
       <PageHeader
         title="Subjects and entities"
         description="The people, companies and assets PDDC has investigated, what they are known as, and how they connect."
+      />
+
+      <CrudHints
+        id="entities"
+        what="The people and companies cases are about, and how they relate to each other."
+        create="Register a subject once; link it to as many cases as it appears in rather than entering it again."
+        edit="Open the subject to change its details or add an alias. Look-alikes are offered so the same company is not registered twice."
+        remove="Subjects are not deleted. Merge a duplicate into the record you are keeping, which is reversible and keeps both histories."
+        notes={[
+          "A merge records who did it and why, and can be undone, which is why merging is safe to do when you are fairly sure rather than certain.",
+        ]}
       />
 
       <Suspense key={JSON.stringify(params)} fallback={<TableSkeleton rows={8} />}>

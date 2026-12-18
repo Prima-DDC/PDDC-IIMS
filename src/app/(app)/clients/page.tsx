@@ -19,6 +19,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { CrudHints } from "@/components/CrudHints";
 import { can, requireActor } from "@/lib/auth/session";
 import { CLIENT_TYPE_LABELS } from "@/modules/crm";
 import { listClients } from "@/features/clients/queries";
@@ -71,6 +72,17 @@ export default async function ClientsPage({
       />
 
       {/* Each block loads on its own, so a slow count never holds up the list. */}
+      <CrudHints
+        id="clients"
+        what="Who PDDC works for. A client carries the KYC position that an engagement is approved against."
+        create="New client starts the KYC record. Cases hang off engagements, which hang off a client, so this comes first."
+        edit="Open the client to change its details, contacts and KYC status."
+        remove="Clients are never deleted. Set the client inactive instead: engagements, cases and invoices all point at it, and a client that vanished would take its history with it."
+        notes={[
+          "A conflict check is decided on the engagement, not here.",
+        ]}
+      />
+
       <Suspense key={JSON.stringify(params)} fallback={<TableSkeleton rows={8} />}>
         <ClientList params={params} />
       </Suspense>

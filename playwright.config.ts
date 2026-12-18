@@ -120,6 +120,19 @@ export default defineConfig({
       },
     },
 
+    // The cross-system case inbox, the approval switch and the in-app hints.
+    // Administrator, because throwing the approval switch needs
+    // settings:configure and the inbox is read with cases:view.
+    {
+      name: "bridge",
+      testMatch: /bridge-and-hints\.spec\.ts/,
+      dependencies: ["setup"],
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: "playwright/.auth/admin.json",
+      },
+    },
+
     // Casework runs as the operations manager too, with the administrator
     // loaded for the steps that need a second person: approving a risk
     // assessment and deciding a scope change both refuse the author.

@@ -10,6 +10,7 @@ import {
   StatTile,
   TableSkeleton,
 } from "@/components/ui";
+import { CrudHints } from "@/components/CrudHints";
 import { can, requireActor } from "@/lib/auth/session";
 import { listEvidence } from "@/features/evidence/queries";
 import { EvidenceFilters } from "@/features/evidence/EvidenceFilters";
@@ -50,6 +51,17 @@ export default async function EvidencePage({
       <PageHeader
         title="Evidence"
         description="What PDDC holds, who holds it, and whether each file still matches what was collected."
+      />
+
+      <CrudHints
+        id="evidence"
+        what="The evidence register and its chain of custody."
+        create="Register an item, then upload the file against it. The hash is declared on upload and verified server-side afterwards."
+        edit="Open the item to record a transfer, a review or a return. Its identity and its hash never change."
+        remove="Evidence is never deleted, by anybody, at any time. An item that is finished with is returned or archived, and both are recorded as movements."
+        notes={[
+          "Every movement names who held it, when, and why. An unbroken chain is what makes the item usable later.",
+        ]}
       />
 
       <Suspense key={JSON.stringify(params)} fallback={<TableSkeleton rows={8} />}>

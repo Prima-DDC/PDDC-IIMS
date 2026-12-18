@@ -9,6 +9,7 @@ import {
   StatTile,
   TableSkeleton,
 } from "@/components/ui";
+import { CrudHints } from "@/components/CrudHints";
 import { can, requireActor } from "@/lib/auth/session";
 import { listTasks } from "@/features/tasks/queries";
 import { TaskFilters } from "@/features/tasks/TaskFilters";
@@ -58,6 +59,18 @@ export default async function TasksPage({
         title="Tasks"
         description="The work itself, across every case you can reach. Blocked and cancelled each need a reason, so neither can go unexplained."
         actions={<TaskViewSwitcher basePath="/tasks" current={view} />}
+      />
+
+      <CrudHints
+        id="tasks"
+        what="The work on a case, with who owns it and when it is due."
+        create="New task sits under a case, and optionally under another task as a sub-task."
+        edit="Open the task to change its detail, or move its status straight from this list."
+        remove="A task can be removed while nothing depends on it. Once it has been worked, cancel it with a reason instead, so the record says what was dropped and why."
+        notes={[
+          "Blocked and cancelled both need a reason: a blocker nobody wrote down cannot be cleared by anybody else.",
+          "A parent task will not complete while its sub-tasks are open.",
+        ]}
       />
 
       <Suspense key={JSON.stringify(params)} fallback={<TableSkeleton rows={8} />}>

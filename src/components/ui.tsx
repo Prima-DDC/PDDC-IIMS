@@ -1,4 +1,5 @@
 import { AppLink } from "@/components/AppLink";
+import { CircleHelp } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 /**
@@ -346,6 +347,40 @@ export function EmptyState({
       )}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
+  );
+}
+
+/**
+ * A rule worth explaining, folded away until somebody asks.
+ *
+ * Built on <details> deliberately: it needs no JavaScript, it is keyboard
+ * operable and screen-reader announced without any work, and it keeps the
+ * explanation in the page rather than in a tooltip that vanishes when the
+ * pointer moves. The rules this carries are the ones people get wrong twice:
+ * why a case cannot be deleted, why the original scope cannot be edited, why
+ * a classification cannot be raised above your own clearance.
+ */
+export function Explain({
+  label,
+  children,
+}: {
+  /** The question as somebody would ask it. */
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className="group">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded text-[11px] text-muted transition-colors hover:text-body focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal">
+        <CircleHelp
+          className="size-3.5 transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+        {label}
+      </summary>
+      <div className="mt-1.5 border-l-2 border-line pl-2.5 text-[11px] text-muted">
+        {children}
+      </div>
+    </details>
   );
 }
 

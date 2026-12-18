@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Briefcase, Save } from "lucide-react";
 import { ActionForm } from "@/components/ActionForm";
-import { Alert, Field, Input, ListField, Select, Textarea } from "@/components/ui";
+import { Alert, Explain, Field, Input, ListField, Select, Textarea } from "@/components/ui";
 import {
   CASE_PRIORITIES,
   CASE_PRIORITY_LABELS,
@@ -283,6 +283,13 @@ export function CaseForm({
                 </option>
               ))}
             </Select>
+            <Explain label="Why can I not choose every level?">
+              The list stops at your own clearance. Classifying a case above it
+              would create something you could not then open, and the server
+              refuses it regardless of what the form offers. Above Confidential,
+              a case also stops carrying its title and client across to the
+              primaddc.com register: it is counted there, and read here.
+            </Explain>
           </Field>
 
           <Field

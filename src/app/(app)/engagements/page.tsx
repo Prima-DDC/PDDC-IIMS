@@ -18,6 +18,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { CrudHints } from "@/components/CrudHints";
 import { can, requireActor } from "@/lib/auth/session";
 import { ENGAGEMENT_TYPE_LABELS } from "@/modules/crm";
 import { listEngagements } from "@/features/engagements/queries";
@@ -65,6 +66,18 @@ export default async function EngagementsPage({
             </ButtonLink>
           ) : undefined
         }
+      />
+
+      <CrudHints
+        id="engagements"
+        what="What PDDC has been instructed to do, and on what terms. An engagement is what a case is opened against."
+        create="New engagement records the instruction. It starts as a draft and carries no cases until it is approved."
+        edit="Open the engagement to change its terms, or to move it through draft, pending approval and approved."
+        remove="Engagements are never deleted. Close or cancel one instead; the cases opened under it still have to be readable."
+        notes={[
+          "Approval is only possible once the conflict check has been decided, which is what stops work starting before the check.",
+          "Nobody approves an engagement they raised themselves.",
+        ]}
       />
 
       <Suspense key={JSON.stringify(params)} fallback={<TableSkeleton rows={8} />}>
