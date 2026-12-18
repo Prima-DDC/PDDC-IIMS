@@ -15,6 +15,7 @@ export type CaseworkErrorCode =
   | "illegal_transition"
   | "objective_required"
   | "risk_approval_required"
+  | "approval_required"
   | "scope_immutable"
   | "closure_blocked"
   | "self_approval_forbidden"
@@ -46,6 +47,7 @@ export const CASEWORK_ERROR_STATUS: Record<CaseworkErrorCode, number> = {
   illegal_transition: 409,
   objective_required: 409,
   risk_approval_required: 409,
+  approval_required: 403,
   scope_immutable: 409,
   closure_blocked: 409,
   self_approval_forbidden: 403,

@@ -156,6 +156,7 @@ export {
   assertCaseRemovable,
   assertClosable,
   assertEngagementCanCarryCases,
+  assertMayLeaveApprovalStage,
   assertNotClosingOwnWork,
   assertObjectiveOrOverride,
   assertOverallRiskIsDefensible,

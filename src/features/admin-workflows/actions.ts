@@ -13,6 +13,7 @@ import {
   removeTransitionSchema,
   renameStageSchema,
   reorderStagesSchema,
+  stageApprovalsSchema,
 } from "./schema";
 
 /**
@@ -286,6 +287,54 @@ export async function saveCaseType(
     revalidateWorkflow();
     refreshPath("/cases/new");
     return { ...EMPTY_FORM_STATE, success: `${type.name} saved.` };
+  });
+}
+
+/**
+ * Switches stage approvals on or off for the whole platform.
+ *
+ * Off, a stage marked "requires approval" stops holding cases: it is still
+ * labelled, and anybody who can edit the case can move it on. That is a real
+ * loosening of control, so switching it off demands a reason, which goes on
+ * the audit trail beside who did it and when.
+ */
+export async function setStageApprovals(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  return run(async () => {
+    const actor = await requireActorOrThrow();
+    await requirePermission(actor, "settings", "configure");
+
+    const parsed = stageApprovalsSchema.safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return invalidForm(parsed.error);
+
+    const { enabled } = parsed.data;
+    const reason = (parsed.data.reason ?? "").trim();
+
+    if (!enabled && reason.length < 10) {
+      return {
+        ...EMPTY_FORM_STATE,
+        fieldErrors: {
+          reason: "Say why approvals are being switched off, in at least 10 characters.",
+        },
+        error: "Switching a control off is a decision somebody has to own.",
+      };
+    }
+
+    await casework(actor).workflow.setStageApprovalsEnabled(
+      enabled,
+      enabled ? reason || "Stage approvals switched back on." : reason,
+    );
+
+    revalidateWorkflow();
+    refreshPath("/cases");
+    return {
+      ...EMPTY_FORM_STATE,
+      success: enabled
+        ? "Stage approvals are on. A case now waits at an approval stage until somebody with approval rights moves it on."
+        : "Stage approvals are off. Approval stages are marked for information only and hold nothing.",
+    };
   });
 }
 

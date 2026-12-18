@@ -96,6 +96,22 @@ export interface WorkflowRepository {
    */
   stageUsage(definitionId: string): Promise<Array<{ stageId: string; cases: number }>>;
 
+  /* ----------------------------------------- the approval-stage switch */
+
+  /**
+   * Whether a stage marked "requires approval" actually holds a case.
+   *
+   * Read on the case screens, because it decides whether the move buttons on
+   * an approval stage are offered to somebody without approval rights.
+   */
+  stageApprovalsEnabled(): Promise<boolean>;
+
+  /**
+   * Throws the switch. A reason is required: turning a control off is a
+   * decision somebody owns, and the audit row is where that is recorded.
+   */
+  setStageApprovalsEnabled(enabled: boolean, reason: string): Promise<void>;
+
   upsertCaseType(input: {
     key: string;
     name: string;

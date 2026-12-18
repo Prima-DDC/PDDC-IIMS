@@ -464,6 +464,43 @@ export function createWorkflowRepository(
       });
     },
 
+    async stageApprovalsEnabled(): Promise<boolean> {
+      return tx(async (sql) => {
+        const rows = await sql<{ enabled: boolean }[]>`
+          select config.setting_enabled('stage_approvals_enabled', true) as enabled
+        `;
+        return rows[0]?.enabled ?? true;
+      });
+    },
+
+    async setStageApprovalsEnabled(enabled: boolean, reason: string): Promise<void> {
+      await tx(async (sql) => {
+        const before = await sql<{ enabled: boolean }[]>`
+          select config.setting_enabled('stage_approvals_enabled', true) as enabled
+        `;
+        const was = before[0]?.enabled ?? true;
+
+        await sql`
+          insert into config.platform_settings (key, value, updated_at, updated_by)
+          values ('stage_approvals_enabled', to_jsonb(${enabled}::boolean), now(),
+                  ${actor.userId}::uuid)
+          on conflict (key) do update
+            set value = excluded.value,
+                updated_at = excluded.updated_at,
+                updated_by = excluded.updated_by
+        `;
+
+        await sql`
+          select audit.write(
+            'settings.stage_approvals_changed', 'config.platform_settings',
+            'stage_approvals_enabled', null,
+            ${sql.json({ enabled: was })}, ${sql.json({ enabled })},
+            ${reason}
+          )
+        `;
+      });
+    },
+
     async setCaseTypeActive(key: string, isActive: boolean): Promise<void> {
       await tx(async (sql) => {
         // Deactivating rather than deleting: cases reference the type, and a

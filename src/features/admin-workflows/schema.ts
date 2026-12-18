@@ -93,4 +93,16 @@ export const caseTypeActiveSchema = z.object({
   isActive: z.enum(["true", "false"]).transform((v) => v === "true"),
 });
 
+/**
+ * Throwing the stage-approval switch.
+ *
+ * A reason is required when switching approvals OFF and not when switching
+ * them back on, because removing a control is the decision somebody has to
+ * own. The action supplies "approvals restored" for the other direction.
+ */
+export const stageApprovalsSchema = z.object({
+  enabled: z.enum(["true", "false"]).transform((v) => v === "true"),
+  reason: z.string().trim().max(500).optional().or(z.literal("")),
+});
+
 export { EMPTY_FORM_STATE, toFieldErrors, type FormState } from "@/lib/forms";

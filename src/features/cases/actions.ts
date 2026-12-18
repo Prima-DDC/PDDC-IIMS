@@ -2,7 +2,7 @@
 
 import { refreshPath } from "@/lib/revalidate";
 import { EMPTY_FORM_STATE, invalidForm, type FormState } from "@/lib/forms";
-import { asActor, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
+import { asActor, can, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
 import { idempotent } from "@/lib/idempotency";
 import type { Actor } from "@/lib/auth/session";
 import {
@@ -11,6 +11,7 @@ import {
   assertCaseDates,
   assertCaseRemovable,
   assertEngagementCanCarryCases,
+  assertMayLeaveApprovalStage,
   assertObjectiveOrOverride,
   assertOverallRiskIsDefensible,
   assertOverrideReason,
@@ -264,6 +265,15 @@ export async function moveStage(
 
     const transition = assertTransition(from, toStageId, allowed);
     assertTransitionReason(transition, reason);
+
+    // A stage marked "requires approval" holds the case until somebody with
+    // approval rights moves it on, unless an administrator has switched stage
+    // approvals off. Both are read here rather than assumed, because the
+    // switch takes effect at once and without a redeploy.
+    assertMayLeaveApprovalStage(from, {
+      approvalsEnabled: await api.workflow.stageApprovalsEnabled(),
+      mayApprove: await can(actor, "cases", "approve", record.classification),
+    });
 
     // The permission the configuration attaches to this particular move, which
     // this code does not know until it has read it.

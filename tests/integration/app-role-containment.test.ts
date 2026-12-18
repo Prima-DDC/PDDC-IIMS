@@ -423,6 +423,54 @@ describe.skipIf(!url || !process.env.SUPABASE_DB_URL)(
       }
     });
 
+    it("refuses to switch stage approvals off without settings:configure", async () => {
+      const userId = await seedInvestigator();
+      try {
+        // The switch suspends an approval gate across the whole platform, so
+        // the policy on config.platform_settings is the only thing standing
+        // between an investigator and their own approvals. This is the
+        // assertion stage-approvals.test.ts cannot make: that file connects
+        // as `postgres`, which bypasses row-level security.
+        await expect(
+          sql.begin(async (tx) => {
+            await tx`select set_config('iims.user_id', ${userId}, true)`;
+            await tx`select set_config('iims.clearance', 'CONFIDENTIAL', true)`;
+            await tx`
+              insert into config.platform_settings (key, value)
+              values ('stage_approvals_enabled', 'false'::jsonb)
+              on conflict (key) do update set value = excluded.value
+            `;
+          }),
+        ).rejects.toThrow(/row-level security policy/);
+
+        // And the setting is still what it was.
+        const [{ enabled }] = await admin<{ enabled: boolean }[]>`
+          select config.setting_enabled('stage_approvals_enabled', true) as enabled
+        `;
+        expect(enabled).toBe(true);
+      } finally {
+        await cleanUp(userId);
+      }
+    });
+
+    it("can still READ the stage-approval switch", async () => {
+      const userId = await seedInvestigator();
+      try {
+        // Reading it is not a privilege: the case screen has to know whether
+        // to offer the move buttons at an approval stage.
+        const [row] = await sql.begin(async (tx) => {
+          await tx`select set_config('iims.user_id', ${userId}, true)`;
+          await tx`select set_config('iims.clearance', 'CONFIDENTIAL', true)`;
+          return tx<{ enabled: boolean }[]>`
+            select config.setting_enabled('stage_approvals_enabled', true) as enabled
+          `;
+        });
+        expect(typeof row.enabled).toBe("boolean");
+      } finally {
+        await cleanUp(userId);
+      }
+    });
+
     it("refuses a subject above the investigator's ceiling", async () => {
       const userId = await seedInvestigator();
       try {

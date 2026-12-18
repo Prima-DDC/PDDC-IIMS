@@ -25,10 +25,11 @@ export async function getWorkflowAdmin() {
 
   const definition = await api.workflow.defaultDefinition();
 
-  const [usage, caseTypes, mayConfigure, perStage] = await Promise.all([
+  const [usage, caseTypes, mayConfigure, approvalsEnabled, perStage] = await Promise.all([
     api.workflow.stageUsage(definition.id),
     api.workflow.caseTypes(true),
     can(actor, "settings", "configure"),
+    api.workflow.stageApprovalsEnabled(),
     Promise.all(
       definition.stages.map(async (stage) => ({
         stage,
@@ -64,6 +65,7 @@ export async function getWorkflowAdmin() {
     stages,
     caseTypes,
     totalCases: usage.reduce((sum, entry) => sum + entry.cases, 0),
+    approvalsEnabled,
     can: { configure: mayConfigure },
   };
 }

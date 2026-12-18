@@ -27,6 +27,7 @@ import {
   assertScopeChangeDecidable,
   assertScopeChangeReason,
   assertTransition,
+  assertMayLeaveApprovalStage,
   assertTransitionReason,
   assessClosureReadiness,
   canTransition,
@@ -808,3 +809,60 @@ describe("the investigation plan gate (PRD 9.3)", () => {
     }
   });
 });
+
+describe("leaving a stage that holds a case for approval", () => {
+  const pending = { ...stage("pending_approval", 20), requiresApproval: true };
+  const ordinary = stage("in_progress", 50);
+
+  it("lets anybody leave a stage that needs no approval", () => {
+    expect(() =>
+      assertMayLeaveApprovalStage(ordinary, {
+        approvalsEnabled: true,
+        mayApprove: false,
+      }),
+    ).not.toThrow();
+  });
+
+  it("holds the case when the mover has no approval rights", () => {
+    expectCode(
+      () =>
+        assertMayLeaveApprovalStage(pending, {
+          approvalsEnabled: true,
+          mayApprove: false,
+        }),
+      "approval_required",
+    );
+  });
+
+  it("names the stage, so the message says what is holding it", () => {
+    try {
+      assertMayLeaveApprovalStage(pending, {
+        approvalsEnabled: true,
+        mayApprove: false,
+      });
+    } catch (error) {
+      expect((error as CaseworkError).message).toContain("Pending approval");
+      return;
+    }
+    throw new Error("expected a refusal");
+  });
+
+  it("lets somebody with approval rights move it on", () => {
+    expect(() =>
+      assertMayLeaveApprovalStage(pending, {
+        approvalsEnabled: true,
+        mayApprove: true,
+      }),
+    ).not.toThrow();
+  });
+
+  it("stops holding anything once an administrator switches approvals off", () => {
+    expect(() =>
+      assertMayLeaveApprovalStage(pending, {
+        approvalsEnabled: false,
+        mayApprove: false,
+      }),
+    ).not.toThrow();
+  });
+});
+

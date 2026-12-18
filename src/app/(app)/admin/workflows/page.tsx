@@ -5,6 +5,7 @@ import { Alert, PageHeader, TableSkeleton } from "@/components/ui";
 import { can, requireActor } from "@/lib/auth/session";
 import { getWorkflowAdmin } from "@/features/admin-workflows/queries";
 import {
+  ApprovalsPanel,
   CaseTypesPanel,
   LifecyclePanel,
 } from "@/features/admin-workflows/WorkflowPanels";
@@ -60,6 +61,14 @@ async function Lifecycle() {
         definition={admin.definition}
         stages={admin.stages}
         totalCases={admin.totalCases}
+        canConfigure={admin.can.configure}
+      />
+
+      <ApprovalsPanel
+        enabled={admin.approvalsEnabled}
+        approvalStages={admin.stages
+          .filter((row) => row.stage.requiresApproval)
+          .map((row) => row.stage.name)}
         canConfigure={admin.can.configure}
       />
 

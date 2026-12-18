@@ -77,6 +77,42 @@ export function assertTransition(
   );
 }
 
+/**
+ * Leaving a stage that holds cases for approval (PRD 4.2).
+ *
+ * The lifecycle runs "New -> Pending Approval -> Approved", so an approval
+ * stage is one a case WAITS IN for a decision. The gate therefore sits on
+ * leaving it rather than on entering it: anybody may send a case for approval,
+ * and moving it onward is the approval.
+ *
+ * `approvalsEnabled` is the administrator's switch (config.platform_settings,
+ * `stage_approvals_enabled`). Off, the stages still exist and are still
+ * labelled; they simply stop blocking anybody, which is what a small office
+ * with one supervisor needs when that supervisor is away.
+ *
+ * Separation of duties is deliberately not imposed here. It is imposed where
+ * PRD asks for it, on the decisions that carry weight: scope changes, plans,
+ * report approval and closure all refuse self-approval. Demanding a second
+ * person for every lifecycle hop would stop PDDC working rather than control
+ * anything.
+ */
+export function assertMayLeaveApprovalStage(
+  from: Pick<WorkflowStage, "name" | "requiresApproval">,
+  context: { approvalsEnabled: boolean; mayApprove: boolean },
+): void {
+  if (!from.requiresApproval) return;
+  if (!context.approvalsEnabled) return;
+  if (context.mayApprove) return;
+
+  throw new CaseworkError(
+    "approval_required",
+    `"${from.name}" holds a case until somebody approves it, and you do not ` +
+      `have approval rights. Ask a supervisor or the Operations Manager to ` +
+      `move it on.`,
+    { stage: from.name },
+  );
+}
+
 /** A transition that demands one gets a reason worth reading. */
 export function assertTransitionReason(
   transition: WorkflowTransition,

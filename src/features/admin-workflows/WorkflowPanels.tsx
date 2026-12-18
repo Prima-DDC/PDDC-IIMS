@@ -8,6 +8,7 @@ import {
   Flag,
   Plus,
   ShieldCheck,
+  ShieldOff,
   Trash2,
   X,
 } from "lucide-react";
@@ -43,6 +44,7 @@ import {
   renameStage,
   saveCaseType,
   setCaseTypeActive,
+  setStageApprovals,
 } from "./actions";
 
 /**
@@ -54,6 +56,125 @@ import {
  * configuration screen without those three things is how somebody strands
  * fifty cases on a Friday afternoon.
  */
+
+/**
+ * The platform-wide switch for approval stages.
+ *
+ * A stage marked "requires approval" holds a case until somebody with approval
+ * rights moves it on. This turns that off everywhere at once, which is what a
+ * small office needs when the one person who can approve is away: the
+ * alternative is editing every stage in turn, and then remembering to put them
+ * all back.
+ *
+ * The per-stage flags stay exactly where they are. Off, they are still shown
+ * and still mean something; they simply stop blocking anybody.
+ */
+export function ApprovalsPanel({
+  enabled,
+  approvalStages,
+  canConfigure,
+}: {
+  enabled: boolean;
+  /** The stages currently marked as needing approval, so the effect is visible. */
+  approvalStages: string[];
+  canConfigure: boolean;
+}) {
+  return (
+    <Card
+      title="Approval stages"
+      description="Whether a stage marked for approval holds a case until somebody approves it."
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={enabled ? "ok" : "warn"}>
+            {enabled ? "Approvals are on" : "Approvals are off"}
+          </Badge>
+          {approvalStages.length > 0 ? (
+            <Muted>
+              {approvalStages.length === 1
+                ? `1 stage is marked: ${approvalStages[0]}.`
+                : `${approvalStages.length} stages are marked: ${approvalStages.join(", ")}.`}
+            </Muted>
+          ) : (
+            <Muted>No stage is marked as needing approval.</Muted>
+          )}
+        </div>
+
+        {approvalStages.length === 0 ? (
+          <Alert tone="info" title="Nothing is gated at the moment">
+            The switch has no effect until a stage is marked as needing
+            approval, which is done per stage in the lifecycle above.
+          </Alert>
+        ) : enabled ? (
+          <Alert tone="info" title="What is enforced">
+            Moving a case OUT of a marked stage takes the
+            <strong> cases:approve </strong> permission, which supervisors and
+            the Operations Manager hold. Anybody who can edit a case can still
+            move it IN, because sending something for approval is not itself a
+            decision.
+          </Alert>
+        ) : (
+          <Alert tone="warn" title="Nothing is holding these cases">
+            The marked stages are labels only. Anybody who can edit a case can
+            move it straight through them, including out of
+            {" "}
+            {approvalStages.join(", ")}. Scope changes, investigation plans,
+            report approval and closure each still refuse self-approval: those
+            gates are separate and are not affected by this switch.
+          </Alert>
+        )}
+
+        {canConfigure ? (
+          <ActionForm
+            action={setStageApprovals}
+            submitLabel={
+              enabled ? (
+                <>
+                  <ShieldOff className="size-4" aria-hidden="true" />
+                  Switch approvals off
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="size-4" aria-hidden="true" />
+                  Switch approvals on
+                </>
+              )
+            }
+            submitTone={enabled ? "danger" : "primary"}
+            submitSize="sm"
+            hidden={{ enabled: enabled ? "false" : "true" }}
+          >
+            {(state) =>
+              enabled ? (
+                <Field
+                  label="Why are approvals being switched off?"
+                  htmlFor="approvals-reason"
+                  required
+                  hint="Recorded on the audit trail with your name and the time. Say who is covering, or when it goes back on."
+                  error={state.fieldErrors?.reason}
+                >
+                  <Textarea
+                    id="approvals-reason"
+                    name="reason"
+                    rows={2}
+                    placeholder="Operations Manager on leave until the 30th; the CEO is approving in person."
+                  />
+                </Field>
+              ) : (
+                <Muted>
+                  Switching them back on takes effect at once, including for
+                  cases already sitting at a marked stage.
+                </Muted>
+              )
+            }
+          </ActionForm>
+        ) : (
+          <Muted>Changing this needs the settings:configure permission.</Muted>
+        )}
+      </div>
+    </Card>
+  );
+}
 
 export function LifecyclePanel({
   definition,
