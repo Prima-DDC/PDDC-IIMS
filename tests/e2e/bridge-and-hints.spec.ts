@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { settled } from "./helpers";
 
 /**
- * The three surfaces added for cross-system cases, approval switching and
- * in-app help, driven through the real interface as an administrator.
+ * The surfaces added for cross-system cases and enquiries, approval switching
+ * and in-app help, driven through the real interface as an administrator.
  *
  * What is worth proving HERE rather than in the integration tests, which
  * already cover the database behaviour thoroughly:
@@ -57,6 +57,72 @@ test.describe("cases opened on the website", () => {
     await settled(page);
     await expect(
       page.getByRole("link", { name: "From the website" }).first(),
+    ).toBeVisible();
+  });
+});
+
+test.describe("enquiries sent through the website", () => {
+  test("the inbox is reachable and says what taking one up means", async ({ page }) => {
+    await page.goto("/intake/website");
+    await settled(page);
+
+    await expect(
+      page.getByRole("heading", { name: "Enquiries from the website", level: 1 }),
+    ).toBeVisible();
+
+    // The hints are what tell somebody the words in a submission are the
+    // public's own and need correcting before anything is logged.
+    const hints = page.getByRole("region", {
+      name: "What you can do on this screen",
+    });
+    await expect(hints).toContainText("The words in a submission are the public's own");
+
+    // Either there is something waiting, or the empty state says so plainly.
+    const hasRows = await page
+      .getByRole("link", { name: "Take it up" })
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (!hasRows) {
+      await expect(
+        page.getByText(/Nothing is waiting|website inbox is empty/),
+      ).toBeVisible();
+    }
+  });
+
+  test("one message opens a prefilled enquiry form", async ({ page }) => {
+    await page.goto("/intake/website");
+    await settled(page);
+
+    const takeUp = page.getByRole("link", { name: "Take it up" }).first();
+    if (!(await takeUp.isVisible().catch(() => false))) {
+      test.skip(true, "no untaken website message in the shared database");
+      return;
+    }
+    await takeUp.click();
+    await settled(page);
+
+    // The warning is the point of the screen: nothing a public form says is a
+    // fact yet.
+    await expect(page.getByText("Treat this as unverified")).toBeVisible();
+    await expect(page.getByText("What they sent")).toBeVisible();
+
+    // Prefilled from the submission, and the channel is set to the website.
+    await expect(page.getByLabel("Received by")).toHaveValue("website");
+    await expect(page.getByLabel("Their email")).not.toHaveValue("");
+    await expect(
+      page.getByRole("button", { name: /Take it up as an enquiry/ }),
+    ).toBeVisible();
+
+    // Nothing is submitted: logging a real enquiry against a real submission
+    // on the shared database is not something a test should leave behind.
+  });
+
+  test("it is offered in the navigation", async ({ page }) => {
+    await page.goto("/intake");
+    await settled(page);
+    await expect(
+      page.getByRole("link", { name: "Website enquiries" }).first(),
     ).toBeVisible();
   });
 });

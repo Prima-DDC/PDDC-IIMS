@@ -211,3 +211,46 @@ export async function previewScreening(terms: string[], threshold = 0.3) {
   const candidates = await crm(actor).intake.screen(terms, threshold);
   return { candidates, summary: matchSummary(candidates) };
 }
+
+/**
+ * Contact form submissions from primaddc.com that nobody has taken up.
+ *
+ * An inbox, not a list of enquiries: these have no reference, no
+ * classification and no owner until somebody here takes one up.
+ */
+export async function getWebsiteInbox(params: {
+  search?: string;
+  includeAdopted?: boolean;
+  page?: number;
+  perPage?: number;
+}) {
+  const actor = await requireActor();
+  const perPage = Math.min(params.perPage ?? 25, 100);
+  const page = Math.max(params.page ?? 1, 1);
+
+  const result = await crm(actor).intake.websiteInbox({
+    onlyUnadopted: !params.includeAdopted,
+    search: params.search,
+    limit: perPage,
+    offset: (page - 1) * perPage,
+  });
+
+  return {
+    rows: result.rows,
+    total: result.total,
+    page,
+    perPage,
+    pageCount: Math.max(Math.ceil(result.total / perPage), 1),
+  };
+}
+
+/** One submission, for the screen that takes it up. */
+export async function getWebsiteSubmission(submissionId: string) {
+  const actor = await requireActor();
+  const result = await crm(actor).intake.websiteInbox({
+    onlyUnadopted: false,
+    submissionId,
+    limit: 1,
+  });
+  return result.rows[0] ?? null;
+}

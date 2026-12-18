@@ -309,6 +309,11 @@ export interface Enquiry {
   conflictStatus: ConflictStatus | null;
   engagementId: string | null;
   engagementReference: string | null;
+  /**
+   * The primaddc.com contact submission this enquiry was taken up from. Null
+   * for an enquiry raised here.
+   */
+  websiteSubmissionId: string | null;
 }
 
 /** The party an enquiry names, whether an existing client or a prospect. */

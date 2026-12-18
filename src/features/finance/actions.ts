@@ -1,12 +1,9 @@
 "use server";
 
 import { refreshPath } from "@/lib/revalidate";
+import { idempotent } from "@/lib/idempotency";
 import { EMPTY_FORM_STATE, invalidForm, type FormState } from "@/lib/forms";
-import {
-  hasScope,
-  requireActorOrThrow,
-  requirePermission,
-} from "@/lib/auth/session";
+import { type Actor, hasScope, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
 import {
   assertExpenseDecisionReason,
   assertExpenseEditable,
@@ -240,8 +237,17 @@ export async function claimExpense(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "expenses.create", formData, () =>
+    fileExpense(actor, formData),
+  );
+}
+
+async function fileExpense(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     // Claiming is not a finance permission: anybody who can see the case can
     // be out of pocket on it. Deciding the claim is the part that is gated.
     await requirePermission(actor, "cases", "view");

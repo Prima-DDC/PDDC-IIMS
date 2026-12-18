@@ -48,7 +48,6 @@ export function EngagementForm({
   reference,
   defaultClientId,
   defaultEnquiryId,
-  idempotencyKey,
 }: {
   engagement?: Engagement;
   reference: Reference;
@@ -61,7 +60,6 @@ export function EngagementForm({
    * edit carries `expectedVersion`, so a duplicate gets a 409 rather than a
    * second row.
    */
-  idempotencyKey?: string;
 }) {
   const editing = engagement !== undefined;
   const frozen =
@@ -72,7 +70,6 @@ export function EngagementForm({
   return (
     <ActionForm
       action={editing ? updateEngagement : createEngagement}
-      idempotencyKey={idempotencyKey}
       submitLabel={
         editing ? (
           <>

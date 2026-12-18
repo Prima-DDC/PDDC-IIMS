@@ -28,7 +28,6 @@ export function ClientForm({
   countries,
   levels,
   people,
-  idempotencyKey,
 }: {
   client?: Client;
   offices: Array<{ id: string; name: string }>;
@@ -42,14 +41,12 @@ export function ClientForm({
    * edit carries `expectedVersion`, so a duplicate gets a 409 rather than a
    * second row.
    */
-  idempotencyKey?: string;
 }) {
   const editing = client !== undefined;
 
   return (
     <ActionForm
       action={editing ? updateClient : createClient}
-      idempotencyKey={idempotencyKey}
       submitLabel={
         editing ? (
           <>

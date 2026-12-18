@@ -65,7 +65,6 @@ export function CaseForm({
   reference,
   engagements,
   defaultEngagementId,
-  idempotencyKey,
   adoptFrom,
 }: {
   record?: Case;
@@ -80,7 +79,6 @@ export function CaseForm({
    * edit carries `expectedVersion`, so a duplicate gets a 409 rather than a
    * second row.
    */
-  idempotencyKey?: string;
   /**
    * Set when this form is adopting a website case rather than opening a new
    * one. It changes which action the form posts to and prefills the fields the
@@ -99,7 +97,6 @@ export function CaseForm({
   return (
     <ActionForm
       action={editing ? updateCase : adopting ? adoptWebsiteCase : createCase}
-      idempotencyKey={idempotencyKey}
       submitLabel={
         editing ? (
           <>

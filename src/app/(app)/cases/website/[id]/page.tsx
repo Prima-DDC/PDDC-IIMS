@@ -113,7 +113,6 @@ export default async function AdoptWebsiteCasePage({
       ) : (
         <Card title="Open it as an investigation">
           <CaseForm
-            idempotencyKey={crypto.randomUUID()}
             reference={{
               caseTypes: reference.caseTypes,
               offices: reference.offices,

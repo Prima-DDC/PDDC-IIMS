@@ -471,6 +471,51 @@ describe.skipIf(!url || !process.env.SUPABASE_DB_URL)(
       }
     });
 
+    it("cannot reach the website's mirror tables at all", async () => {
+      const userId = await seedInvestigator();
+      try {
+        // The task mirror, the website inbox and the website bell all live in
+        // `public`, which iims_app holds no privilege on beyond SELECT on
+        // profiles. The bridge functions are SECURITY DEFINER and are the
+        // whole door, so even reading these directly has to be refused. The
+        // coexistence check proves the grant list; this proves the behaviour.
+        for (const table of [
+          "public.case_tasks",
+          "public.contact_submissions",
+          "public.notifications",
+        ]) {
+          await expect(
+            sql.begin(async (tx) => {
+              await tx`select set_config('iims.user_id', ${userId}, true)`;
+              await tx.unsafe(`select count(*) from ${table}`);
+            }),
+          ).rejects.toThrow(/permission denied/);
+        }
+      } finally {
+        await cleanUp(userId);
+      }
+    });
+
+    it("can read the website enquiry inbox through the reviewed function", async () => {
+      const userId = await seedInvestigator();
+      try {
+        // An investigator holds clients:view, which is what crm.website_inbox
+        // asks for. It runs as its owner, so the rows come back even though
+        // the table underneath is unreachable, which is the point of the
+        // whole arrangement.
+        const rows = await sql.begin(async (tx) => {
+          await tx`select set_config('iims.user_id', ${userId}, true)`;
+          await tx`select set_config('iims.clearance', 'CONFIDENTIAL', true)`;
+          return tx<{ submission_id: string }[]>`
+            select * from crm.website_inbox(false, null, 1, 0)
+          `;
+        });
+        expect(Array.isArray(rows)).toBe(true);
+      } finally {
+        await cleanUp(userId);
+      }
+    });
+
     it("refuses a subject above the investigator's ceiling", async () => {
       const userId = await seedInvestigator();
       try {

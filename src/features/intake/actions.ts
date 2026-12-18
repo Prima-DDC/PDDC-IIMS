@@ -2,8 +2,9 @@
 
 import { refreshPath } from "@/lib/revalidate";
 import { redirect } from "next/navigation";
+import { idempotent } from "@/lib/idempotency";
 import { EMPTY_FORM_STATE, invalidForm, type FormState } from "@/lib/forms";
-import { asActor, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
+import { type Actor, asActor, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
 import { permissionHolders } from "@/lib/reference";
 import {
   assertConflictDecidable,
@@ -17,6 +18,7 @@ import {
 import { isIamError } from "@/modules/iam";
 import { notifyConflictDetected } from "@/features/notifications/producers";
 import {
+  adoptWebsiteSubmissionSchema,
   assignEnquirySchema,
   createEnquirySchema,
   decideCheckSchema,
@@ -62,8 +64,17 @@ export async function createEnquiry(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "enquiries.create", formData, () =>
+    openEnquiry(actor, formData),
+  );
+}
+
+async function openEnquiry(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "clients", "create");
 
     const parsed = createEnquirySchema.safeParse(Object.fromEntries(formData));
@@ -73,6 +84,47 @@ export async function createEnquiry(
     const enquiry = await crm(actor).intake.createEnquiry(parsed.data);
 
     revalidateEnquiry();
+    return {
+      ...EMPTY_FORM_STATE,
+      success: `Logged as ${enquiry.enquiryId}. Assess it, then run a conflict check.`,
+    };
+  });
+}
+
+/**
+ * Takes up a contact form submission from primaddc.com as an enquiry.
+ *
+ * The enquiry is created through the ordinary use case, so it gets the same
+ * validation, the same reference, the same audit entry and the same
+ * classification rules as one typed in here. The only difference is that the
+ * submission is linked in the same transaction, so it cannot be taken up twice
+ * and an enquiry never exists without its origin recorded.
+ */
+export async function adoptWebsiteSubmission(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "enquiries.adopt", formData, () =>
+    takeUpSubmission(actor, formData),
+  );
+}
+
+async function takeUpSubmission(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
+  return run(async () => {
+    await requirePermission(actor, "clients", "create");
+
+    const parsed = adoptWebsiteSubmissionSchema.safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return invalidForm(parsed.error);
+    await requirePermission(actor, "clients", "create", parsed.data.classification);
+
+    const enquiry = await crm(actor).intake.createEnquiry(parsed.data);
+
+    revalidateEnquiry();
+    refreshPath("/intake/website");
     return {
       ...EMPTY_FORM_STATE,
       success: `Logged as ${enquiry.enquiryId}. Assess it, then run a conflict check.`,
@@ -189,8 +241,23 @@ export async function runCheck(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const result = await run(async () => {
-    const actor = await requireActorOrThrow();
+  const actor = await requireActorOrThrow();
+  // The redirect stays out here, on purpose: redirect() works by throwing, and
+  // throwing inside idempotent() would release the key instead of completing
+  // it, so a double submit would screen the same names twice.
+  const result = await idempotent(actor, "conflicts.run", formData, () =>
+    screenForConflicts(actor, formData),
+  );
+
+  if (result.success) redirect(`/intake/conflicts/${result.success}`);
+  return result;
+}
+
+async function screenForConflicts(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
+  return run(async () => {
     await requirePermission(actor, "conflicts", "view");
 
     const parsed = runCheckSchema.safeParse({
@@ -245,9 +312,6 @@ export async function runCheck(
     // happen outside the try: redirect() works by throwing.
     return { ...EMPTY_FORM_STATE, success: check.id };
   });
-
-  if (result.success) redirect(`/intake/conflicts/${result.success}`);
-  return result;
 }
 
 /**

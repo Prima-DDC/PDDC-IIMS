@@ -2693,6 +2693,157 @@ by inspecting the live platform rather than by reading documentation:
 
 ---
 
+## M9: sharing with the primaddc.com website
+
+PDDC run two applications on one Postgres. The website owns `public`; the IIMS
+owns ten schemas of its own. Until this milestone they shared a database and
+nothing else: a case opened on the website was invisible here, an investigation
+here was invisible there, a contact form message had to be retyped as an
+enquiry, and the same person had two notification bells.
+
+### How it is built, and why this way
+
+One pattern throughout: narrow SECURITY DEFINER functions owned by `postgres`,
+trigger-driven, pushing a projection outward. `iims_app` holds no privilege on
+`public` at all beyond `SELECT` on `profiles`, and the functions it may execute
+are the entire door. That is the pattern migration 0010 established for the
+shared staff directory.
+
+A cross-schema view was considered first and rejected. It would have to be
+readable by the anon and authenticated keys, which means granting those roles
+access to IIMS data, and it would run as its owner, bypassing the IIMS's
+row-level security. That would void the classification model the whole platform
+rests on.
+
+`npm run check:coexistence` was extended to PROVE the door rather than tolerate
+it. It reads `pg_proc`, finds every IIMS-schema function whose body mentions
+`public.`, and asserts that the set equals a reviewed allow-list, that each is
+SECURITY DEFINER, and that each writer writes only to the one table it is
+allowed to. The guard was itself tested by removing an entry from its list: it
+correctly reported the function as unreviewed, and passed again once restored.
+
+### What crosses, and what never does
+
+The register fields and nothing else. A case or task on a case classified
+above CONFIDENTIAL crosses WITHOUT its title (PRD 7.4): the website learns that
+the case exists, what stage it is at, that it has three tasks and one of them
+is overdue, and learns nothing about its subject. Evidence, intelligence,
+findings, sources, report text, task descriptions, methodology stages and
+notification detail never cross in any form.
+
+### The spans
+
+| Span | Direction | Migrations |
+| --- | --- | --- |
+| Cases | both ways, adopted by hand | website 0023, IIMS 0063 and 0064 |
+| Tasks | IIMS to website only | website 0024, IIMS 0066 |
+| Contact form to enquiries | website to IIMS, taken up by hand | website 0024, IIMS 0067 |
+| Notifications | IIMS to website only | website 0024, IIMS 0068 |
+
+Cases and enquiries cross by ADOPTION rather than automatically, and that is a
+design decision rather than a shortcut. A case on the website hangs off a
+client name typed into a box; a case here hangs off a CRM client and an
+engagement PDDC has committed to. A contact form message is words a member of
+the public typed, unverified and unclassified. Neither can become the IIMS's
+own record without somebody deciding what it belongs to, so both arrive as an
+inbox and adoption runs the ordinary use case: the same validation, the same
+reference, the same audit entry, the same classification rules.
+
+Tasks and notifications cross automatically, because both already belong to an
+investigation that is owned here. `public.case_tasks` carries SELECT policies
+and no others, so the website cannot create or edit one even by mistake.
+`public.notifications` is strictly own-row, which is what makes mirroring a
+notification safe: it is readable by exactly the person it was addressed to
+here. If the website ever adds a read-all policy to that table, this span has
+to be reconsidered, and migration 0068 says so where somebody will find it.
+
+### Adoption is atomic
+
+There is no multi-transaction pattern in `features/*`: each repository method
+owns its transaction. So adoption was folded into creation rather than bolted
+after it. `CreateCaseInput.websiteCaseId` and `CreateEnquiryInput.
+websiteSubmissionId` make the link in the same transaction as the insert, so a
+refusal undoes the record too and there is no window in which one exists
+without its origin. A second claim on the same website row is refused with
+`unique_violation`, translated to a readable conflict.
+
+### Verified
+
+- Each migration dry-run in a rolled-back transaction before being applied.
+- A functional probe against live data, rolled back: 37 assertions, all
+  passing, covering withholding on reclassification, removal cascading,
+  idempotent republishing, one-shot adoption and read-state never being undone.
+- `tests/integration/website-case-bridge.test.ts`, 10 tests.
+- `tests/integration/website-task-and-inbox-bridge.test.ts`, 17 tests.
+- `tests/integration/app-role-containment.test.ts`, 31 tests, including that
+  `iims_app` is refused a direct read of all three mirror tables and can still
+  read the website inbox through the reviewed function.
+- `npm run check:coexistence`: 12 reviewed functions reach into `public`, 5 of
+  them write, each to its own table only.
+- `tests/e2e/bridge-and-hints.spec.ts` drives both inboxes through the real
+  interface.
+
+### Known limitation
+
+Read state on a mirrored notification flows one way. Reading it here marks the
+website copy read; dismissing it on the website marks only the website copy.
+Syncing back would mean the website writing into `notify`, which inverts the
+direction of the whole bridge. The link goes to the IIMS, so the ordinary path
+(click, read, done) syncs itself.
+
+---
+
+## M10: duplicate submissions, across the whole platform
+
+PRD 21.7 asks for idempotency on the mutations that mint a record. It was
+built in M8 and wired to three of them: cases, clients and engagements. A
+count found 19 tables that mint a human identifier (`config.next_human_id`
+prefixes ACT CFL CHK CLI DOC ENG ENQ ENT EXP INC INF PDDC PLN RPT SCR SRC TSK,
+plus `evidence.next_evidence_id`) against four `idempotent(` call sites in 201
+server actions. A double click on any of the other fifteen produced a second
+record with a second reference, and nothing in the system would say they were
+the same thing twice.
+
+### The actions
+
+Fifteen, now all guarded: enquiries, conflict checks, scope changes, tasks,
+activities, plan versions, check-ins, incidents, expenses, documents, entities,
+sources, information, reports and evidence registration. Fourteen had the same
+shape and were transformed mechanically; `runCheck` differs, because its
+redirect happens outside `run()`, and was done by hand. The redirect stays
+outside `idempotent()` on purpose: `redirect()` works by throwing, and throwing
+inside would release the key instead of completing it, so a double submit would
+screen the same names twice.
+
+### The token had only one half
+
+`idempotent()` only does anything when the form posts a `__key`, and
+`ActionForm` only rendered one when a server component passed it, which four
+pages did. Guarding fifteen actions this way would have meant threading a prop
+through roughly twenty files, because several of these forms are rendered by
+client components that are themselves rendered by other client components.
+
+So `ActionForm` now mints its own. A ref callback fills the hidden field, which
+is what makes it safe: a ref callback does not run on the server, so the markup
+ships an empty field and there is no hydration mismatch to answer for. Without
+JavaScript the field stays empty and the action simply runs, exactly as it did
+before. The token is rotated after each success, so a double click presents the
+token already claimed and gets the first reply back, while somebody
+deliberately logging a second activity against the same case gets a token of
+their own.
+
+`useId` was considered and is wrong: it is stable across page loads, so the
+same form submitted today and tomorrow would present one token with two bodies
+and be refused as a conflict.
+
+This removed the `idempotencyKey` prop from `ActionForm`, from three feature
+forms and from four pages, so the change is a net reduction in code while
+covering every form instead of four.
+
+Verified: tsc, ESLint (0 warnings), 439 unit tests, a clean production build.
+
+---
+
 ## Performance, measured
 
 The application is latency-bound on a database in another region, and the

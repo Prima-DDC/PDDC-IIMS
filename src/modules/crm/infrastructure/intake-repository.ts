@@ -15,6 +15,8 @@ import type {
   ListEnquiriesFilter,
   Page,
   UpdateEnquiryInput,
+  WebsiteInboxFilter,
+  WebsiteSubmission,
 } from "../application/ports";
 
 /**
@@ -66,6 +68,7 @@ interface EnquiryRow {
   conflict_status: Enquiry["conflictStatus"];
   engagement_id: string | null;
   engagement_reference: string | null;
+  website_submission_id: string | null;
 }
 
 function toEnquiry(row: EnquiryRow): Enquiry {
@@ -98,6 +101,7 @@ function toEnquiry(row: EnquiryRow): Enquiry {
     conflictStatus: row.conflict_status,
     engagementId: row.engagement_id,
     engagementReference: row.engagement_reference,
+    websiteSubmissionId: row.website_submission_id,
   };
 }
 
@@ -394,6 +398,29 @@ export function createIntakeRepository(
         `;
 
         const id = inserted[0].id;
+
+        // Taking up a website submission. Same transaction as the insert, so a
+        // refusal here (somebody else took it up a second ago) undoes the
+        // enquiry too and leaves nothing half-done.
+        if (input.websiteSubmissionId) {
+          try {
+            await sql`
+              select crm.link_website_submission(${id}::uuid, ${input.websiteSubmissionId}::uuid)
+            `;
+          } catch (error) {
+            const code = (error as { code?: string }).code;
+            const message =
+              (error as { message?: string }).message ??
+              "That submission could not be taken up.";
+            if (code === "23505") throw new CrmError("conflict", message);
+            if (code === "02000") throw new CrmError("not_found", message);
+            // 42501 is deliberately not translated: a permission failure here
+            // means the gate in the action was wrong, and that should surface
+            // as the unexpected failure it is rather than as a tidy message.
+            throw error;
+          }
+        }
+
         const enquiry = await reloadEnquiry(sql, id);
 
         await sql`
@@ -406,6 +433,8 @@ export function createIntakeRepository(
               urgency: input.urgency,
               clientId: input.clientId ?? null,
               prospectName: input.prospectName ?? null,
+              // Recorded so the trail says where an enquiry came from.
+              takenUpFromWebsiteSubmission: input.websiteSubmissionId ?? null,
             })},
             null, ${input.classification}
           )
@@ -534,6 +563,58 @@ export function createIntakeRepository(
         `;
 
         return reloadEnquiry(sql, id);
+      });
+    },
+
+    async websiteInbox(
+      filter: WebsiteInboxFilter = {},
+    ): Promise<Page<WebsiteSubmission>> {
+      const limit = Math.min(filter.limit ?? 25, 200);
+      const offset = Math.max(filter.offset ?? 0, 0);
+      const search = filter.search?.trim() || null;
+
+      return tx(async (sql) => {
+        const rows = await sql<
+          {
+            submission_id: string;
+            name: string;
+            email: string;
+            phone: string | null;
+            service_interest: string | null;
+            message: string;
+            locale: string;
+            status: string;
+            created_at: string;
+            adopted_enquiry_id: string | null;
+            adopted_enquiry_ref: string | null;
+            total_count: string;
+          }[]
+        >`
+          select * from crm.website_inbox(
+            ${filter.onlyUnadopted ?? true},
+            ${search},
+            ${limit},
+            ${offset},
+            ${filter.submissionId ?? null}::uuid
+          )
+        `;
+
+        return {
+          rows: rows.map((row) => ({
+            submissionId: row.submission_id,
+            name: row.name,
+            email: row.email,
+            phone: row.phone,
+            serviceInterest: row.service_interest,
+            message: row.message,
+            locale: row.locale,
+            status: row.status,
+            receivedAt: row.created_at,
+            adoptedEnquiryId: row.adopted_enquiry_id,
+            adoptedEnquiryRef: row.adopted_enquiry_ref,
+          })),
+          total: Number(rows[0]?.total_count ?? 0),
+        };
       });
     },
 

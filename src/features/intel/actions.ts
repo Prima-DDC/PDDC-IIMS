@@ -1,5 +1,6 @@
 "use server";
 
+import { idempotent } from "@/lib/idempotency";
 import { refreshPath } from "@/lib/revalidate";
 import {
   EMPTY_FORM_STATE,
@@ -7,7 +8,7 @@ import {
   unexpectedFailure,
   type FormState,
 } from "@/lib/forms";
-import { requireActorOrThrow, requirePermission } from "@/lib/auth/session";
+import { type Actor, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
 import {
   assertConfidenceIsSupported,
   assertConfidenceWithinCeiling,
@@ -125,8 +126,17 @@ export async function createEntity(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "entities.create", formData, () =>
+    openEntity(actor, formData),
+  );
+}
+
+async function openEntity(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "entities", "create");
 
     const parsed = createEntitySchema.safeParse(Object.fromEntries(formData));
@@ -632,8 +642,17 @@ export async function createSource(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "sources.create", formData, () =>
+    openSource(actor, formData),
+  );
+}
+
+async function openSource(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "sources", "create");
 
     const parsed = createSourceSchema.safeParse(Object.fromEntries(formData));
@@ -754,8 +773,17 @@ export async function createInformation(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "information.create", formData, () =>
+    openInformation(actor, formData),
+  );
+}
+
+async function openInformation(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "information", "create");
 
     const parsed = createInformationSchema.safeParse(Object.fromEntries(formData));

@@ -59,6 +59,21 @@ export const createEnquirySchema = z
   .object(enquiryFields)
   .superRefine(hasAParty);
 
+/**
+ * Taking up a contact form submission from primaddc.com.
+ *
+ * The same fields as a new enquiry, plus which submission it came from. The
+ * form arrives prefilled from the submission, and whoever takes it up is
+ * expected to correct it: a member of the public writing in a contact box does
+ * not know what PDDC calls the service they need.
+ */
+export const adoptWebsiteSubmissionSchema = z
+  .object({
+    websiteSubmissionId: uuidField,
+    ...enquiryFields,
+  })
+  .superRefine(hasAParty);
+
 export const updateEnquirySchema = z
   .object({
     enquiryId: uuidField,

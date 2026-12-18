@@ -1,8 +1,9 @@
 "use server";
 
 import { refreshPath } from "@/lib/revalidate";
+import { idempotent } from "@/lib/idempotency";
 import { EMPTY_FORM_STATE, invalidForm, type FormState } from "@/lib/forms";
-import { asActor, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
+import { type Actor, asActor, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
 import {
   assertCorrectionIsUsable,
   assertNoPlanVersionInFlight,
@@ -77,8 +78,17 @@ export async function createTask(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "tasks.create", formData, () =>
+    openTask(actor, formData),
+  );
+}
+
+async function openTask(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "tasks", "create");
 
     const parsed = createTaskSchema.safeParse(Object.fromEntries(formData));
@@ -366,8 +376,17 @@ export async function recordActivity(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "activities.create", formData, () =>
+    writeActivity(actor, formData),
+  );
+}
+
+async function writeActivity(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "cases", "edit");
 
     const parsed = recordActivitySchema.safeParse(Object.fromEntries(formData));
@@ -432,8 +451,17 @@ export async function createPlanVersion(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "plans.create", formData, () =>
+    openPlanVersion(actor, formData),
+  );
+}
+
+async function openPlanVersion(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "cases", "edit");
 
     const parsed = createPlanVersionSchema.safeParse({

@@ -97,6 +97,16 @@ const ENTRIES: NavEntry[] = [
     requires: { resource: "clients", action: "view" },
   },
   {
+    // Contact form messages from primaddc.com, waiting to be logged as
+    // enquiries. Gated on clients:view for the same reason as the case inbox
+    // above: knowing what is waiting is useful to anybody who can see intake,
+    // and only the Take it up button needs clients:create.
+    href: "/intake/website",
+    label: "Website enquiries",
+    icon: "website",
+    requires: { resource: "clients", action: "view" },
+  },
+  {
     href: "/engagements",
     label: "Engagements",
     icon: "engagements",

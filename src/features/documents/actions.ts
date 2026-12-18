@@ -1,5 +1,6 @@
 "use server";
 
+import { idempotent } from "@/lib/idempotency";
 import { refreshPath } from "@/lib/revalidate";
 import {
   EMPTY_FORM_STATE,
@@ -7,7 +8,7 @@ import {
   unexpectedFailure,
   type FormState,
 } from "@/lib/forms";
-import { requireActorOrThrow, requirePermission } from "@/lib/auth/session";
+import { type Actor, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
 import {
   assertNotApprovingOwnVersion,
   assertVersionChangeNote,
@@ -55,8 +56,17 @@ export async function createDocument(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "documents.create", formData, () =>
+    openDocument(actor, formData),
+  );
+}
+
+async function openDocument(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "documents", "create");
 
     const parsed = createDocumentSchema.safeParse({

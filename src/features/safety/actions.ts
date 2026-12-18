@@ -1,8 +1,9 @@
 "use server";
 
 import { refreshPath } from "@/lib/revalidate";
+import { idempotent } from "@/lib/idempotency";
 import { EMPTY_FORM_STATE, invalidForm, type FormState } from "@/lib/forms";
-import { requireActorOrThrow, requirePermission } from "@/lib/auth/session";
+import { type Actor, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
 import {
   assertCheckInNote,
   assertIncidentClosableBy,
@@ -107,8 +108,17 @@ export async function recordCheckIn(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "check_ins.create", formData, () =>
+    writeCheckIn(actor, formData),
+  );
+}
+
+async function writeCheckIn(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     // Checking in needs no more than access to the case: somebody in the
     // field must never be stopped from reporting that they are safe by a
     // permission check they cannot do anything about.
@@ -171,8 +181,17 @@ export async function reportIncident(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "incidents.create", formData, () =>
+    fileIncident(actor, formData),
+  );
+}
+
+async function fileIncident(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "cases", "edit");
 
     const parsed = reportIncidentSchema.safeParse(Object.fromEntries(formData));

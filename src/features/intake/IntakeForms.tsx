@@ -22,11 +22,29 @@ import {
   type EnquiryStatus,
 } from "@/modules/crm/shared";
 import {
+  adoptWebsiteSubmission,
   assignEnquiry,
   createEnquiry,
   setEnquiryStage,
   updateEnquiry,
 } from "./actions";
+
+/**
+ * A contact form submission from primaddc.com, as the form prefills from it.
+ *
+ * Only the facts the public typed in. Nothing here is trusted as a finished
+ * enquiry: the subject comes from their own words and whoever takes it up is
+ * expected to correct it.
+ */
+export interface SubmissionSource {
+  submissionId: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  serviceInterest: string | null;
+  message: string;
+  receivedAt: string;
+}
 
 interface Reference {
   offices: Array<{ id: string; name: string }>;
@@ -46,15 +64,19 @@ interface Reference {
 export function EnquiryForm({
   enquiry,
   reference,
+  takeUp,
 }: {
   enquiry?: Enquiry;
   reference: Reference;
+  /** Set to take up a primaddc.com submission rather than log a fresh enquiry. */
+  takeUp?: SubmissionSource;
 }) {
   const editing = enquiry !== undefined;
+  const adopting = !editing && takeUp !== undefined;
 
   return (
     <ActionForm
-      action={editing ? updateEnquiry : createEnquiry}
+      action={editing ? updateEnquiry : adopting ? adoptWebsiteSubmission : createEnquiry}
       submitLabel={
         editing ? (
           <>
@@ -64,18 +86,30 @@ export function EnquiryForm({
         ) : (
           <>
             <Send className="size-4" aria-hidden="true" />
-            Log enquiry
+            {adopting ? "Take it up as an enquiry" : "Log enquiry"}
           </>
         )
       }
       hidden={
         editing
           ? { enquiryId: enquiry.id, expectedVersion: enquiry.version }
-          : undefined
+          : adopting
+            ? { websiteSubmissionId: takeUp.submissionId }
+            : undefined
       }
     >
       {(state) => (
         <div className="grid gap-4 sm:grid-cols-2">
+          {adopting ? (
+            <div className="sm:col-span-2">
+              <Alert tone="info" title={`Taking up the message from ${takeUp.name}`}>
+                The fields below are filled in from what they typed into the
+                contact form on primaddc.com. Correct anything that is not how
+                PDDC would record it, then take it up. The submission stays on
+                the website inbox, marked with the reference this gets.
+              </Alert>
+            </div>
+          ) : null}
           <div className="sm:col-span-2">
             <Field
               label="Subject"
@@ -84,7 +118,7 @@ export function EnquiryForm({
               hint="What is being asked for, in a line."
               error={state.fieldErrors?.subject}
             >
-              <Input id="subject" name="subject" defaultValue={enquiry?.subject ?? ""} />
+              <Input id="subject" name="subject" defaultValue={enquiry?.subject ?? takeUp?.serviceInterest ?? (takeUp ? `Website enquiry from ${takeUp.name}` : "")} />
             </Field>
           </div>
 
@@ -97,7 +131,7 @@ export function EnquiryForm({
             <Select
               id="receivedVia"
               name="receivedVia"
-              defaultValue={enquiry?.receivedVia ?? "email"}
+              defaultValue={enquiry?.receivedVia ?? (takeUp ? "website" : "email")}
             >
               {ENQUIRY_CHANNELS.map((channel) => (
                 <option key={channel} value={channel}>
@@ -147,7 +181,7 @@ export function EnquiryForm({
             <Input
               id="prospectName"
               name="prospectName"
-              defaultValue={enquiry?.prospectName ?? ""}
+              defaultValue={enquiry?.prospectName ?? takeUp?.name ?? ""}
             />
           </Field>
 
@@ -159,7 +193,7 @@ export function EnquiryForm({
             <Input
               id="contactName"
               name="contactName"
-              defaultValue={enquiry?.contactName ?? ""}
+              defaultValue={enquiry?.contactName ?? takeUp?.name ?? ""}
             />
           </Field>
 
@@ -172,7 +206,7 @@ export function EnquiryForm({
               id="contactEmail"
               name="contactEmail"
               type="email"
-              defaultValue={enquiry?.contactEmail ?? ""}
+              defaultValue={enquiry?.contactEmail ?? takeUp?.email ?? ""}
             />
           </Field>
 
@@ -185,7 +219,7 @@ export function EnquiryForm({
               id="contactPhone"
               name="contactPhone"
               type="tel"
-              defaultValue={enquiry?.contactPhone ?? ""}
+              defaultValue={enquiry?.contactPhone ?? takeUp?.phone ?? ""}
             />
           </Field>
 
@@ -198,7 +232,7 @@ export function EnquiryForm({
               id="requestedService"
               name="requestedService"
               placeholder="Corporate fraud investigation"
-              defaultValue={enquiry?.requestedService ?? ""}
+              defaultValue={enquiry?.requestedService ?? takeUp?.serviceInterest ?? ""}
             />
           </Field>
 
@@ -280,7 +314,7 @@ export function EnquiryForm({
                 id="enq-summary"
                 name="summary"
                 rows={4}
-                defaultValue={enquiry?.summary ?? ""}
+                defaultValue={enquiry?.summary ?? takeUp?.message ?? ""}
               />
             </Field>
           </div>

@@ -52,4 +52,6 @@ export type {
   UpdateClientInput,
   UpdateEngagementInput,
   UpdateEnquiryInput,
+  WebsiteInboxFilter,
+  WebsiteSubmission,
 } from "./application/ports";

@@ -8,6 +8,7 @@ import {
   Card,
   DescriptionList,
   Id,
+  Muted,
   NotSet,
   PageHeader,
 } from "@/components/ui";
@@ -115,6 +116,21 @@ export default async function EnquiryPage({
                 <NotSet />
               ),
             },
+            // Only when it came from the website, because "where did this come
+            // from" is a real question about an enquiry nobody remembers
+            // logging.
+            ...(enquiry.websiteSubmissionId
+              ? [
+                  {
+                    label: "Origin",
+                    value: (
+                      <Muted>
+                        Taken up from the contact form on primaddc.com
+                      </Muted>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
 

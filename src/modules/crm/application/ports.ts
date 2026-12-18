@@ -238,6 +238,41 @@ export interface ListEnquiriesFilter {
   sort?: "received" | "urgency" | "status";
 }
 
+/**
+ * A contact form submission on primaddc.com, as the IIMS sees it.
+ *
+ * Not an enquiry: nobody here has looked at it yet, it has no reference, no
+ * classification and no owner. It becomes an enquiry when somebody takes it
+ * up, which runs the ordinary enquiry use case and links the two.
+ */
+export interface WebsiteSubmission {
+  /** public.contact_submissions.id. */
+  submissionId: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  serviceInterest: string | null;
+  message: string;
+  /** The language the form was filled in, 'en' or 'fr'. */
+  locale: string;
+  /** The website's own triage state: new, read or archived. */
+  status: string;
+  receivedAt: string;
+  /** The enquiry it became, once taken up. */
+  adoptedEnquiryId: string | null;
+  adoptedEnquiryRef: string | null;
+}
+
+export interface WebsiteInboxFilter {
+  /** Hide the ones already taken up. Default true. */
+  onlyUnadopted?: boolean;
+  search?: string;
+  /** One submission by public.contact_submissions.id, for the screen that takes it up. */
+  submissionId?: string;
+  limit?: number;
+  offset?: number;
+}
+
 export interface CreateEnquiryInput {
   receivedAt?: string | null;
   receivedVia: EnquiryChannel;
@@ -254,6 +289,12 @@ export interface CreateEnquiryInput {
   countryCode?: string | null;
   officeId?: string | null;
   classification: ClassificationLevel;
+  /**
+   * Set to take up a primaddc.com contact submission as this enquiry. Linked
+   * in the same transaction as the insert, so there is no window in which an
+   * enquiry exists without its origin recorded.
+   */
+  websiteSubmissionId?: string | null;
 }
 
 export type UpdateEnquiryInput = Partial<CreateEnquiryInput> & {
@@ -271,6 +312,14 @@ export interface IntakeRepository {
     reason?: string | null;
   }): Promise<Enquiry>;
   assignEnquiry(id: string, userId: string | null, reason: string): Promise<Enquiry>;
+
+  /**
+   * Contact form submissions from primaddc.com that nobody has taken up.
+   *
+   * Read through one reviewed SECURITY DEFINER function; the IIMS holds no
+   * privilege on the website's schema. See migration 0067.
+   */
+  websiteInbox(filter?: WebsiteInboxFilter): Promise<Page<WebsiteSubmission>>;
 
   /**
    * Searches PDDC's records for potential matches on the given terms.

@@ -178,15 +178,23 @@ async function main() {
       "casework.website_register",
       "casework.publish_case_to_website",
       "casework.link_website_case",
+      "casework.publish_task_to_website",
+      "crm.website_inbox",
+      "crm.link_website_submission",
+      "notify.publish_notification_to_website",
     ];
 
-    // The only two that may write, and the only table they may write to: the
-    // case register the website keeps for the CEO dashboard. Nothing in the
-    // IIMS may write anywhere else in `public`.
-    const ALLOWED_PUBLIC_WRITERS = [
-      "casework.publish_case_to_website",
-      "casework.link_website_case",
-    ];
+    // The only functions that may write to `public`, and the only table each of
+    // them may touch. Nothing in the IIMS may write anywhere else in `public`,
+    // and no bridge function may stray outside its own table: a task publisher
+    // with reason to write public.cases would be a bug or worse.
+    const ALLOWED_PUBLIC_WRITERS = {
+      "casework.publish_case_to_website": ["public.cases"],
+      "casework.link_website_case": ["public.cases"],
+      "casework.publish_task_to_website": ["public.case_tasks"],
+      "crm.link_website_submission": ["public.contact_submissions"],
+      "notify.publish_notification_to_website": ["public.notifications"],
+    };
 
     for (const c of crossers) {
       if (!ALLOWED_PUBLIC_READERS.includes(c.fn)) {
@@ -200,14 +208,14 @@ async function main() {
           `${c.fn} reads \`public\` but is not SECURITY DEFINER, so it depends on iims_app holding a grant it must not hold.`,
         );
       }
-      if (c.writes && !ALLOWED_PUBLIC_WRITERS.includes(c.fn)) {
+      if (c.writes && !(c.fn in ALLOWED_PUBLIC_WRITERS)) {
         failures.push(
-          `${c.fn} WRITES to the website's \`public\` schema; only the case bridge may do that.`,
+          `${c.fn} WRITES to the website's \`public\` schema and is not on the reviewed list of functions permitted to.`,
         );
       }
     }
 
-    for (const writer of ALLOWED_PUBLIC_WRITERS) {
+    for (const [writer, permitted] of Object.entries(ALLOWED_PUBLIC_WRITERS)) {
       const { rows: tables } = await client.query(
         `
         select distinct (regexp_matches(p.prosrc, '(?:insert into|update|delete from)\\s+(public\\.[a-z_]+)', 'gi'))[1] as t
@@ -218,15 +226,19 @@ async function main() {
         [writer],
       );
       for (const { t } of tables) {
-        if (t !== "public.cases") {
-          failures.push(`${writer} writes to ${t}; the bridge may only write public.cases.`);
+        if (!permitted.includes(t)) {
+          failures.push(
+            `${writer} writes to ${t}; it may only write ${permitted.join(", ")}.`,
+          );
         }
       }
     }
 
+    const writeTargets = [...new Set(Object.values(ALLOWED_PUBLIC_WRITERS).flat())].sort();
     notes.push(
       `${crossers.length} reviewed function(s) reach into public; ` +
-        `${crossers.filter((c) => c.writes).length} of them write, to public.cases only.`,
+        `${crossers.filter((c) => c.writes).length} of them write, to ` +
+        `${writeTargets.join(", ")} only.`,
     );
 
     // 3. The audit schema is INSERT-only for the application role (PRD §13).

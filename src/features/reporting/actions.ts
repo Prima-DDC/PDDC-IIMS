@@ -1,5 +1,6 @@
 "use server";
 
+import { idempotent } from "@/lib/idempotency";
 import {
   EMPTY_FORM_STATE,
   invalidForm,
@@ -7,7 +8,7 @@ import {
   type FormState,
 } from "@/lib/forms";
 import { refreshPath } from "@/lib/revalidate";
-import { asActor, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
+import { type Actor, asActor, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
 import {
   assertClosureReady,
   assertClosureReturnHasNotes,
@@ -97,8 +98,17 @@ export async function createReport(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "reports.create", formData, () =>
+    openReport(actor, formData),
+  );
+}
+
+async function openReport(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "reports", "create");
 
     const parsed = createReportSchema.safeParse(Object.fromEntries(formData));

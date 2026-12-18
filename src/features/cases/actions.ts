@@ -2,9 +2,8 @@
 
 import { refreshPath } from "@/lib/revalidate";
 import { EMPTY_FORM_STATE, invalidForm, type FormState } from "@/lib/forms";
-import { asActor, can, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
+import { type Actor, asActor, can, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
 import { idempotent } from "@/lib/idempotency";
-import type { Actor } from "@/lib/auth/session";
 import {
   assertCanAddAssignment,
   assertCanRemoveAssignment,
@@ -510,8 +509,17 @@ export async function requestScopeChange(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "cases.scope_change", formData, () =>
+    raiseScopeChange(actor, formData),
+  );
+}
+
+async function raiseScopeChange(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "cases", "edit");
 
     const parsed = scopeChangeSchema.safeParse(Object.fromEntries(formData));

@@ -1,5 +1,6 @@
 "use server";
 
+import { idempotent } from "@/lib/idempotency";
 import { refreshPath } from "@/lib/revalidate";
 import {
   EMPTY_FORM_STATE,
@@ -7,7 +8,7 @@ import {
   unexpectedFailure,
   type FormState,
 } from "@/lib/forms";
-import { requireActorOrThrow, requirePermission } from "@/lib/auth/session";
+import { type Actor, requireActorOrThrow, requirePermission } from "@/lib/auth/session";
 import {
   assertCollectedInThePast,
   assertCollectionRecorded,
@@ -69,8 +70,17 @@ export async function registerEvidence(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const actor = await requireActorOrThrow();
+  return idempotent(actor, "evidence.register", formData, () =>
+    recordEvidenceItem(actor, formData),
+  );
+}
+
+async function recordEvidenceItem(
+  actor: Actor,
+  formData: FormData,
+): Promise<FormState> {
   return run(async () => {
-    const actor = await requireActorOrThrow();
     await requirePermission(actor, "evidence", "create");
 
     const parsed = registerEvidenceSchema.safeParse(Object.fromEntries(formData));
