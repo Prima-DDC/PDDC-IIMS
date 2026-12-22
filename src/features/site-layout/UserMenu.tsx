@@ -110,17 +110,6 @@ export function UserMenu({
             </li>
             <li>
               <AppLink
-                href="https://pddc-iims.vercel.app"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-muted hover:bg-surface-sunken hover:text-body"
-              >
-                <ShieldCheck className="size-3.5" aria-hidden="true" />
-                Security and sessions
-              </AppLink>
-            </li>
-            <li>
-              <AppLink
                 href="/profile/security"
                 role="menuitem"
                 onClick={() => setOpen(false)}
